@@ -58,17 +58,15 @@
   letter-spacing: -0.45px;
   white-space: nowrap;
 }
+/* Dabaran bull logo (wide image, ~2:1). Height drives size; width follows the aspect ratio. */
 .logo {
-  display: inline-flex;
-  width: 35px;
-  height: 35px;
-  border-radius: 10px;
-  align-items: center;
-  justify-content: center;
-  color: #fff !important;
-  background: #6655e8;
-  font-size: 18px;
+  display: block;
+  height: 32px;
+  width: auto;
   flex: none;
+}
+.sidebarCollapsed .logo {
+  height: 25px; /* fits the 75px collapsed sidebar */
 }
 .collapseBtn {
   height: 31px;

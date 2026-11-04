@@ -1,4 +1,5 @@
 import type { ComponentType, ReactNode } from 'react';
+import Image from 'next/image';
 import { PanelLeftClose, PanelLeftOpen, PlugZap, Settings2, UserRoundPlus } from 'lucide-react';
 import { canAssignPendingPM, type Member } from '@dabaran/shared';
 import { roleLabel } from '@/lib/selectors';
@@ -34,8 +35,17 @@ export function Sidebar({ actor, page, collapsed, onToggleCollapsed, onNavigate 
           className={styles.brandButton}
           onClick={() => onNavigate('overview')}
           title="Dabaran Home"
+          aria-label="Dabaran home"
         >
-          <span className={styles.logo}>D</span>
+          {/* Logo always shows; the "dabaran" wordmark only when the sidebar is open. */}
+          <Image
+            src="/dabaran-logo-icon.png"
+            alt=""
+            width={250}
+            height={121}
+            priority
+            className={styles.logo}
+          />
           {!collapsed && <strong>dabaran</strong>}
         </button>
         <button
