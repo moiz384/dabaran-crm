@@ -1,0 +1,94 @@
+/**
+ * Typed HTTP client for the backend API (contract: shared/src/api.ts).
+ *
+ * The browser always calls relative `/api/...` URLs; next.config.ts forwards them to the
+ * backend server (API_URL). The frontend never talks to the database directly.
+ */
+import {
+  DEMO_USER_HEADER,
+  type AssignPMResponse,
+  type ClientInput,
+  type CreateClientResponse,
+  type CreateProjectResponse,
+  type CreateTaskResponse,
+  type ErrorResponse,
+  type OkResponse,
+  type ProjectInput,
+  type TaskActivityRequest,
+  type TaskInput,
+  type WorkspaceResponse,
+} from '@dabaran/shared';
+import { DEMO_MODE } from './config';
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/** Who is calling: the demo persona id, or the signed-in Supabase session token. */
+async function authHeaders(demoPersona: string): Promise<Record<string, string>> {
+  if (DEMO_MODE) return { [DEMO_USER_HEADER]: demoPersona };
+  const { createClient } = await import('./supabase/client');
+  const { data } = await createClient().auth.getSession();
+  return data.session ? { Authorization: `Bearer ${data.session.access_token}` } : {};
+}
+
+/**
+ * @param getDemoPersona returns the member id to act as in demo mode (ignored in live mode).
+ */
+export function createApiClient(getDemoPersona: () => string) {
+  async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+    let res: Response;
+    try {
+      res = await fetch(`/api${path}`, {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+          ...(await authHeaders(getDemoPersona())),
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    } catch {
+      throw new ApiError(0, 'Cannot reach the API server. Check your connection.');
+    }
+
+    const data = (await res.json().catch(() => null)) as T | ErrorResponse | null;
+    if (!res.ok) {
+      const message =
+        data && typeof data === 'object' && 'error' in data
+          ? data.error
+          : `API server unavailable (HTTP ${res.status}). Is the backend running?`;
+      throw new ApiError(res.status, message);
+    }
+    return data as T;
+  }
+
+  return {
+    getWorkspace: () => request<WorkspaceResponse>('GET', '/workspace'),
+
+    createProject: (input: ProjectInput) =>
+      request<CreateProjectResponse>('POST', '/projects', input),
+
+    assignProjectManager: (projectId: string, pmId: string) =>
+      request<AssignPMResponse>('POST', `/projects/${encodeURIComponent(projectId)}/assign-pm`, {
+        pmId,
+      }),
+
+    createTask: (input: TaskInput) => request<CreateTaskResponse>('POST', '/tasks', input),
+
+    addTaskActivity: (taskId: string, activity: TaskActivityRequest) =>
+      request<OkResponse>('POST', `/tasks/${encodeURIComponent(taskId)}/activity`, activity),
+
+    createClient: (input: ClientInput) => request<CreateClientResponse>('POST', '/clients', input),
+
+    markAllNotificationsRead: () => request<OkResponse>('POST', '/notifications/read-all'),
+
+    resetDemo: () => request<OkResponse>('POST', '/demo/reset'),
+  };
+}
+
+export type ApiClient = ReturnType<typeof createApiClient>;

@@ -1,0 +1,48 @@
+/**
+ * Small helpers to read and type-check JSON request bodies.
+ * They only check *shape*; business rules (dates, budgets, roles) live in @dabaran/shared.
+ */
+import { HttpError } from './errors';
+
+type Body = Record<string, unknown>;
+
+export function asBody(value: unknown): Body {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new HttpError(400, 'Request body must be a JSON object');
+  }
+  return value as Body;
+}
+
+export function requiredString(body: Body, key: string): string {
+  const value = body[key];
+  if (typeof value !== 'string') throw new HttpError(400, `"${key}" must be a string`);
+  return value;
+}
+
+export function optionalString(body: Body, key: string): string | undefined {
+  const value = body[key];
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'string') throw new HttpError(400, `"${key}" must be a string`);
+  return value;
+}
+
+export function optionalNumber(body: Body, key: string): number | null {
+  const value = body[key];
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'number') throw new HttpError(400, `"${key}" must be a number`);
+  return value;
+}
+
+/** Accepts only one of the listed values. */
+export function optionalEnum<T extends string>(
+  body: Body,
+  key: string,
+  allowed: readonly T[],
+): T | undefined {
+  const value = optionalString(body, key);
+  if (value === undefined) return undefined;
+  if (!allowed.includes(value as T)) {
+    throw new HttpError(400, `"${key}" must be one of: ${allowed.join(', ')}`);
+  }
+  return value as T;
+}

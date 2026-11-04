@@ -1,0 +1,133 @@
+import { useState } from 'react';
+import { Plus, Search } from 'lucide-react';
+import { DEPARTMENTS, type CRMState } from '@dabaran/shared';
+import { formatDate } from '@/lib/format';
+import { PROJECT_STATUS_FILTERS } from '@/lib/options';
+import {
+  findClient,
+  findMember,
+  nextOpenTask,
+  projectStatusLabel,
+  projectTitle,
+} from '@/lib/selectors';
+import { Button, Card, EmptyState, PageHeading, Pill } from '@/components/ui';
+import styles from '@/styles/CRM.module.css';
+
+/** Company-wide project table with search, status and department filters (Figma S02). */
+export function ProjectsPage({
+  state,
+  onProject,
+  onNew,
+}: {
+  state: CRMState;
+  onProject: (id: string) => void;
+  onNew: () => void;
+}) {
+  const [query, setQuery] = useState('');
+  const [status, setStatus] = useState('all');
+  const [department, setDepartment] = useState('all');
+
+  const rows = state.projects.filter(p => {
+    const haystack = `${projectTitle(state, p)} ${findMember(state, p.pmId)?.name || ''}`;
+    return (
+      haystack.toLowerCase().includes(query.toLowerCase()) &&
+      (status === 'all' || projectStatusLabel(p) === status) &&
+      (department === 'all' || p.category === department)
+    );
+  });
+
+  return (
+    <>
+      <PageHeading
+        title="Projects"
+        sub="All company projects, ownership and key dates. Budgets are visible to the team."
+        action={
+          <Button onClick={onNew}>
+            <Plus size={16} /> New project
+          </Button>
+        }
+      />
+
+      <div className={styles.filters}>
+        <div className={styles.fieldSearch}>
+          <Search size={16} />
+          <input
+            value={query}
+            onChange={e => setQuery(e.target.value)}
+            placeholder="Search project or client"
+          />
+        </div>
+        <select
+          aria-label="Filter by status"
+          value={status}
+          onChange={e => setStatus(e.target.value)}
+        >
+          <option value="all">All statuses</option>
+          {PROJECT_STATUS_FILTERS.map(s => (
+            <option key={s}>{s}</option>
+          ))}
+        </select>
+        <select
+          aria-label="Filter by department"
+          value={department}
+          onChange={e => setDepartment(e.target.value)}
+        >
+          <option value="all">All departments</option>
+          {DEPARTMENTS.map(d => (
+            <option key={d}>{d}</option>
+          ))}
+        </select>
+      </div>
+
+      <Card className={styles.tableCard}>
+        <div className={styles.tableTop}>
+          <h2>{rows.length} projects</h2>
+          <small>Received → actual start → due date · No estimated completion percentages</small>
+        </div>
+        <div className={styles.tableScroll}>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th>PROJECT</th>
+                <th>PROJECT MANAGER</th>
+                <th>RECEIVED</th>
+                <th>STARTED</th>
+                <th>DUE</th>
+                <th>STATUS</th>
+                <th>NEXT ACTION</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(p => {
+                const label = projectStatusLabel(p);
+                return (
+                  <tr key={p.id} className={styles.clickRow} onClick={() => onProject(p.id)}>
+                    <td>
+                      <strong>{findClient(state, p.clientId)?.brandName}</strong>
+                      <small>{p.name}</small>
+                    </td>
+                    <td>
+                      {findMember(state, p.pmId)?.name || (
+                        <span className={styles.pendingText}>Unassigned</span>
+                      )}
+                    </td>
+                    <td>{formatDate(p.receivedAt)}</td>
+                    <td>{formatDate(p.startedAt)}</td>
+                    <td>{formatDate(p.dueDate)}</td>
+                    <td>
+                      <Pill kind={label}>{label}</Pill>
+                    </td>
+                    <td>{nextOpenTask(state, p.id)?.title || '—'}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        {!rows.length && (
+          <EmptyState title="No projects found" subtitle="Try a different search or filter." />
+        )}
+      </Card>
+    </>
+  );
+}

@@ -1,0 +1,167 @@
+'use client';
+/**
+ * The app's data hook. Loads the workspace from the backend API and exposes one action per
+ * thing the user can do. After every successful action the workspace is re-fetched, so the
+ * screen always shows what the server stored.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  findSimilarProjects,
+  findSimilarTasks,
+  type AssignPMResponse,
+  type CRMState,
+  type ProjectInput,
+  type TaskInput,
+  type TaskStatus,
+} from '@dabaran/shared';
+import { ApiError, createApiClient } from './api';
+import { DEMO_MODE } from './config';
+
+/** Demo persona is remembered per browser (a convenience only — data lives on the server). */
+const PERSONA_KEY = 'dabaran-crm-demo-persona';
+const DEFAULT_PERSONA = 'senior-1';
+
+const EMPTY: CRMState = {
+  members: [],
+  clients: [],
+  projects: [],
+  tasks: [],
+  activities: [],
+  notices: [],
+  payments: [],
+};
+
+function readStoredPersona(): string {
+  try {
+    return localStorage.getItem(PERSONA_KEY) || DEFAULT_PERSONA;
+  } catch {
+    return DEFAULT_PERSONA;
+  }
+}
+
+function storePersona(id: string) {
+  try {
+    localStorage.setItem(PERSONA_KEY, id);
+  } catch {
+    // Storage unavailable (private mode) — persona just won't be remembered.
+  }
+}
+
+const errorText = (e: unknown) => (e instanceof Error ? e.message : 'Action failed');
+
+function assignMessage(result: AssignPMResponse): string {
+  return result.status === 'assigned'
+    ? 'Project Manager assigned. All Senior PM alerts resolved.'
+    : `Already assigned by ${result.assignedByName || 'another manager'} to ${result.assignedToName || 'a PM'}.`;
+}
+
+export function useCRM() {
+  const [state, setState] = useState<CRMState>(EMPTY);
+  const [actorId, setActorIdState] = useState(DEFAULT_PERSONA);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+
+  // The API client reads the current persona through a ref so it never goes stale.
+  const personaRef = useRef(DEFAULT_PERSONA);
+  const api = useMemo(() => createApiClient(() => personaRef.current), []);
+
+  const refresh = useCallback(async () => {
+    const workspace = await api.getWorkspace();
+    setState(workspace.state);
+    setActorIdState(workspace.actorId);
+  }, [api]);
+
+  // Initial load.
+  useEffect(() => {
+    async function load() {
+      if (DEMO_MODE) personaRef.current = readStoredPersona();
+      try {
+        await refresh();
+      } catch (e) {
+        // A remembered demo persona that no longer exists → fall back to the default once.
+        if (DEMO_MODE && e instanceof ApiError && e.status === 401) {
+          personaRef.current = DEFAULT_PERSONA;
+          storePersona(DEFAULT_PERSONA);
+          await refresh().catch(err => setError(errorText(err)));
+        } else {
+          setError(errorText(e));
+        }
+      } finally {
+        setLoading(false);
+      }
+    }
+    void load();
+  }, [refresh]);
+
+  /**
+   * Run an API call, then re-fetch the workspace.
+   * Returns the call's result, or undefined if it failed (the error is shown in a banner).
+   */
+  async function run<T>(
+    call: () => Promise<T>,
+    success?: string | ((result: T) => string),
+  ): Promise<T | undefined> {
+    setError('');
+    setMessage('');
+    try {
+      const result = await call();
+      await refresh();
+      if (success) setMessage(typeof success === 'function' ? success(result) : success);
+      return result;
+    } catch (e) {
+      setError(errorText(e));
+      return undefined;
+    }
+  }
+
+  return {
+    state,
+    actorId,
+    loading,
+    error,
+    setError,
+    message,
+    setMessage,
+
+    /** Demo only: act as another member. */
+    setActorId: (id: string) => {
+      personaRef.current = id;
+      storePersona(id);
+      setActorIdState(id);
+      void run(async () => undefined);
+    },
+
+    createProjectAction: (input: ProjectInput) =>
+      run(async () => (await api.createProject(input)).project, 'Project created successfully'),
+
+    createTaskAction: (input: TaskInput) =>
+      run(async () => (await api.createTask(input)).task, 'Task created successfully'),
+
+    assignPMAction: (projectId: string, pmId: string) =>
+      run(() => api.assignProjectManager(projectId, pmId), assignMessage),
+
+    updateTaskAction: (taskId: string, comment: string, status?: TaskStatus) =>
+      run(() => api.addTaskActivity(taskId, { message: comment, status }), 'Task activity saved'),
+
+    markReadAction: () => run(() => api.markAllNotificationsRead()),
+
+    addClientAction: (legalName: string, brandName: string, summary: string) =>
+      run(
+        async () => (await api.createClient({ legalName, brandName, summary })).client,
+        'Client added',
+      ),
+
+    resetDemo: () => {
+      if (DEMO_MODE) void run(() => api.resetDemo(), 'Illustrative demo data restored');
+    },
+
+    /** Similar-record checks run in the browser on already-loaded data. */
+    duplicates: {
+      projects: (name: string, clientId: string) => findSimilarProjects(state, { name, clientId }),
+      tasks: (title: string, projectId: string) => findSimilarTasks(state, { title, projectId }),
+    },
+  };
+}
+
+export type CRMController = ReturnType<typeof useCRM>;

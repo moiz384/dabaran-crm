@@ -1,0 +1,24 @@
+{
+  "name": "@dabaran/backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Dabaran CRM API server (Express). Owns all data access and business rules.",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsup",
+    "start": "node dist/server.js",
+    "test": "tsx --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@dabaran/shared": "*",
+    "@supabase/supabase-js": "^2.80.0",
+    "express": "^5.1.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "tsup": "^8.3.0",
+    "tsx": "^4.19.0"
+  }
+}

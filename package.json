@@ -1,0 +1,27 @@
+{
+  "name": "dabaran-crm",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Dabaran Project Intelligence CRM — frontend, backend and shared code in one repository",
+  "workspaces": [
+    "shared",
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "concurrently --kill-others-on-fail --names api,web --prefix-colors blue,magenta \"npm run dev -w @dabaran/backend\" \"npm run dev -w @dabaran/frontend\"",
+    "dev:backend": "npm run dev -w @dabaran/backend",
+    "dev:frontend": "npm run dev -w @dabaran/frontend",
+    "build": "npm run build -w @dabaran/backend && npm run build -w @dabaran/frontend",
+    "test": "npm test -w @dabaran/shared && npm test -w @dabaran/backend",
+    "typecheck": "npm run typecheck --workspaces",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "concurrently": "^9.1.0",
+    "prettier": "^3.9.10",
+    "typescript": "^5.9.0"
+  }
+}

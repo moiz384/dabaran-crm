@@ -1,0 +1,43 @@
+/**
+ * Runs before every PAGE request: refreshes the Supabase login session cookie and sends
+ * signed-out visitors to /login. API calls (/api/*) are excluded — they are forwarded to the
+ * backend, which checks the user's token itself.
+ */
+import { createServerClient } from '@supabase/ssr';
+import { NextResponse, type NextRequest } from 'next/server';
+export async function proxy(request: NextRequest) {
+  if (process.env.NEXT_PUBLIC_DEMO_MODE === 'true') return NextResponse.next({ request });
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) {
+    if (request.nextUrl.pathname.startsWith('/login')) return NextResponse.next({ request });
+    return NextResponse.redirect(new URL('/login?error=not_configured', request.url));
+  }
+  let response = NextResponse.next({ request });
+  const client = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+    {
+      cookies: {
+        getAll() {
+          return request.cookies.getAll();
+        },
+        setAll(items) {
+          items.forEach(({ name, value }) => request.cookies.set(name, value));
+          response = NextResponse.next({ request });
+          items.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
+        },
+      },
+    },
+  );
+  await client.auth.getClaims();
+  const { data } = await client.auth.getUser();
+  if (
+    !data.user &&
+    !request.nextUrl.pathname.startsWith('/login') &&
+    !request.nextUrl.pathname.startsWith('/auth/')
+  )
+    return NextResponse.redirect(new URL('/login', request.url));
+  return response;
+}
+export const config = {
+  matcher: ['/((?!api/|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg)$).*)'],
+};

@@ -1,0 +1,511 @@
+/** Core CRM contracts. No React or network dependencies; all business rules are testable. */
+export type Role = 'admin' | 'senior_pm' | 'pm' | 'production';
+export type ProjectStatus = 'planning' | 'in_progress' | 'on_hold' | 'completed';
+export type TaskStatus = 'todo' | 'in_progress' | 'blocked' | 'completed';
+export type Priority = 'low' | 'medium' | 'high' | 'urgent';
+export type Department =
+  | 'PPC'
+  | 'Email Marketing'
+  | 'UI/UX Design'
+  | 'Development'
+  | 'SEO'
+  | 'Content'
+  | 'Video / Motion Design'
+  | 'Other';
+export type BillingType = 'one_time' | 'recurring';
+export type NoticeType =
+  | 'project_unassigned'
+  | 'project_assigned'
+  | 'task_assigned'
+  | 'payment_received'
+  | 'task_updated'
+  | 'message_received';
+
+export interface Member {
+  id: string;
+  name: string;
+  role: Role;
+  department?: string;
+  email?: string;
+}
+export interface Client {
+  id: string;
+  legalName: string;
+  brandName: string;
+  summary: string;
+}
+export interface Project {
+  id: string;
+  name: string;
+  clientId: string;
+  category: Department;
+  description: string;
+  budgetUsd: number | null;
+  pmId: string | null;
+  createdBy: string;
+  status: ProjectStatus;
+  receivedAt: string;
+  plannedStart: string | null;
+  startedAt: string | null;
+  dueDate: string | null;
+  assignedBy: string | null;
+  assignedAt: string | null;
+  source: 'manual' | 'payment_portal';
+  portalPaymentId: string | null;
+}
+export interface Task {
+  id: string;
+  title: string;
+  projectId: string;
+  assigneeId: string;
+  createdBy: string;
+  requestedBy: string;
+  purpose: string;
+  description: string;
+  status: TaskStatus;
+  priority: Priority;
+  receivedAt: string;
+  plannedStart: string | null;
+  startedAt: string | null;
+  dueDate: string | null;
+}
+export interface Activity {
+  id: string;
+  taskId: string;
+  actorId: string;
+  type: 'created' | 'comment' | 'status_changed';
+  message: string;
+  createdAt: string;
+}
+export interface Notice {
+  id: string;
+  recipientId: string;
+  type: NoticeType;
+  title: string;
+  message: string;
+  targetId: string;
+  createdAt: string;
+  readAt: string | null;
+  resolvedAt: string | null;
+}
+export interface Payment {
+  id: string;
+  externalId: string;
+  clientId: string;
+  projectId: string | null;
+  amount: number;
+  currency: string;
+  billing: BillingType;
+  occurredAt: string;
+}
+export interface CRMState {
+  members: Member[];
+  clients: Client[];
+  projects: Project[];
+  tasks: Task[];
+  activities: Activity[];
+  notices: Notice[];
+  payments: Payment[];
+}
+export interface ProjectInput {
+  name: string;
+  clientId: string;
+  category: Department;
+  description?: string;
+  budgetUsd?: number | null;
+  pmId?: string | null;
+  plannedStart?: string | null;
+  dueDate?: string | null;
+}
+export interface TaskInput {
+  title: string;
+  projectId: string;
+  assigneeId: string;
+  requestedBy?: string;
+  purpose?: string;
+  description?: string;
+  priority?: Priority;
+  dueDate?: string | null;
+  plannedStart?: string | null;
+}
+export interface ClientInput {
+  legalName: string;
+  brandName: string;
+  summary: string;
+}
+export interface PaidEvent {
+  externalId: string;
+  clientId: string;
+  amount: number;
+  currency: string;
+  billing: BillingType;
+  occurredAt: string;
+  projectId?: string | null;
+}
+
+export const DEPARTMENTS: Department[] = [
+  'PPC',
+  'Email Marketing',
+  'UI/UX Design',
+  'Development',
+  'SEO',
+  'Content',
+  'Video / Motion Design',
+  'Other',
+];
+export const TASK_STATUSES: TaskStatus[] = ['todo', 'in_progress', 'blocked', 'completed'];
+export const PRIORITIES: Priority[] = ['low', 'medium', 'high', 'urgent'];
+export const ROLE_LABEL: Record<Role, string> = {
+  admin: 'Admin',
+  senior_pm: 'Senior PM',
+  pm: 'Project Manager',
+  production: 'Production',
+};
+export const formatStatus = (value: string) =>
+  value.replaceAll('_', ' ').replace(/\b\w/g, c => c.toUpperCase());
+export const canCreateProject = (_role: Role) => true;
+export const canCreateTask = (_role: Role) => true;
+export const canSelectPM = (role: Role) => role !== 'production';
+export const canAssignPendingPM = (role: Role) => role === 'admin' || role === 'senior_pm';
+export const canChangeProjectStatus = canAssignPendingPM;
+export const canManageStaff = (role: Role) => role === 'admin';
+export const normalized = (s: string) =>
+  s
+    .trim()
+    .toLocaleLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+export const dueState = (
+  dueDate: string | null,
+  status: string,
+  now = new Date(),
+): 'overdue' | 'due_soon' | 'on_track' => {
+  if (!dueDate || status === 'completed') return 'on_track';
+  const due = new Date(`${dueDate.slice(0, 10)}T23:59:59`);
+  if (due.getTime() < now.getTime()) return 'overdue';
+  if (due.getTime() - now.getTime() <= 7 * 864e5) return 'due_soon';
+  return 'on_track';
+};
+const id = () =>
+  globalThis.crypto?.randomUUID?.() || `id-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+const nowIso = () => new Date().toISOString();
+const who = (state: CRMState, actorId: string) => {
+  const member = state.members.find(x => x.id === actorId);
+  if (!member) throw new Error('Unknown member');
+  return member;
+};
+const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
+const notify = (
+  state: CRMState,
+  recipientId: string,
+  type: NoticeType,
+  title: string,
+  message: string,
+  targetId: string,
+) => {
+  state.notices.unshift({
+    id: id(),
+    recipientId,
+    type,
+    title,
+    message,
+    targetId,
+    createdAt: nowIso(),
+    readAt: null,
+    resolvedAt: null,
+  });
+};
+export function findSimilarProjects(
+  state: CRMState,
+  input: Pick<ProjectInput, 'name' | 'clientId'>,
+): Project[] {
+  const name = normalized(input.name);
+  const tokens = new Set(name.split(' '));
+  return state.projects.filter(
+    p =>
+      p.clientId === input.clientId &&
+      (normalized(p.name) === name ||
+        normalized(p.name).includes(name) ||
+        [...tokens].filter(t => t.length > 2 && normalized(p.name).includes(t)).length >= 2),
+  );
+}
+export function findSimilarTasks(
+  state: CRMState,
+  input: Pick<TaskInput, 'title' | 'projectId'>,
+): Task[] {
+  const name = normalized(input.title);
+  const tokens = new Set(name.split(' '));
+  return state.tasks.filter(
+    t =>
+      t.projectId === input.projectId &&
+      (normalized(t.title) === name ||
+        [...tokens].filter(word => word.length > 3 && normalized(t.title).includes(word)).length >=
+          2),
+  );
+}
+/** Input checks that need no stored data — shared by the demo store and the live API. */
+export function validateProjectInput(input: ProjectInput): void {
+  if (!input.name.trim() || !input.clientId || !input.category)
+    throw new Error('Project name, client and department are required');
+  if (!DEPARTMENTS.includes(input.category)) throw new Error('Unknown department');
+  if (input.budgetUsd != null && (!Number.isFinite(input.budgetUsd) || input.budgetUsd < 0))
+    throw new Error('Invalid budget');
+  if (input.dueDate && input.plannedStart && input.dueDate < input.plannedStart)
+    throw new Error('Due date must follow planned start');
+}
+/** Input checks that need no stored data — shared by the demo store and the live API. */
+export function validateTaskInput(input: TaskInput): void {
+  if (!input.title.trim() || !input.projectId || !input.assigneeId)
+    throw new Error('Task, project and assignee are required');
+  if (input.priority && !PRIORITIES.includes(input.priority)) throw new Error('Unknown priority');
+  if (input.plannedStart && input.dueDate && input.plannedStart > input.dueDate)
+    throw new Error('Due date must follow start date');
+}
+export function validateClientInput(input: ClientInput): void {
+  if (!input.legalName.trim()) throw new Error('Client legal name is required');
+}
+export function createClient(
+  state: CRMState,
+  actorId: string,
+  input: ClientInput,
+): { state: CRMState; client: Client } {
+  who(state, actorId);
+  validateClientInput(input);
+  const next = clone(state);
+  const client: Client = {
+    id: id(),
+    legalName: input.legalName,
+    brandName: input.brandName,
+    summary: input.summary,
+  };
+  next.clients.unshift(client);
+  return { state: next, client };
+}
+export function createProject(
+  state: CRMState,
+  actorId: string,
+  input: ProjectInput,
+): { state: CRMState; project: Project; duplicates: Project[] } {
+  const actor = who(state, actorId);
+  validateProjectInput(input);
+  if (!state.clients.some(c => c.id === input.clientId)) throw new Error('Client not found');
+  if (
+    input.pmId &&
+    canSelectPM(actor.role) &&
+    !state.members.some(u => u.id === input.pmId && u.role === 'pm')
+  )
+    throw new Error('Project manager must have PM role');
+  const next = clone(state);
+  const duplicates = findSimilarProjects(next, input);
+  const pmId = canSelectPM(actor.role) ? input.pmId || null : null;
+  const project: Project = {
+    id: id(),
+    name: input.name.trim(),
+    clientId: input.clientId,
+    category: input.category,
+    description: input.description || '',
+    budgetUsd: input.budgetUsd ?? null,
+    pmId,
+    createdBy: actor.id,
+    status: 'planning',
+    receivedAt: nowIso(),
+    plannedStart: input.plannedStart || null,
+    startedAt: null,
+    dueDate: input.dueDate || null,
+    assignedBy: pmId ? actor.id : null,
+    assignedAt: pmId ? nowIso() : null,
+    source: 'manual',
+    portalPaymentId: null,
+  };
+  next.projects.unshift(project);
+  if (!pmId) {
+    for (const senior of next.members.filter(x => x.role === 'senior_pm'))
+      notify(
+        next,
+        senior.id,
+        'project_unassigned',
+        'Project needs a PM',
+        `${actor.name} created ${project.name}; assign a project manager.`,
+        project.id,
+      );
+  }
+  return { state: next, project, duplicates };
+}
+export type PMDecision = {
+  state: CRMState;
+  status: 'assigned' | 'already_assigned';
+  project: Project;
+  assignedBy: Member | null;
+  assignedTo: Member | null;
+};
+export function assignPendingPM(
+  state: CRMState,
+  actorId: string,
+  projectId: string,
+  pmId: string,
+): PMDecision {
+  const actor = who(state, actorId);
+  if (!canAssignPendingPM(actor.role))
+    throw new Error('Only Admin or Senior PM may resolve unassigned projects');
+  const next = clone(state),
+    project = next.projects.find(x => x.id === projectId);
+  if (!project) throw new Error('Project not found');
+  const assignedTo = next.members.find(x => x.id === pmId && x.role === 'pm');
+  if (!assignedTo) throw new Error('Select a valid Project Manager');
+  if (project.pmId) {
+    return {
+      state: next,
+      status: 'already_assigned',
+      project,
+      assignedBy: next.members.find(x => x.id === project.assignedBy) || null,
+      assignedTo: next.members.find(x => x.id === project.pmId) || null,
+    };
+  }
+  project.pmId = pmId;
+  project.assignedBy = actorId;
+  project.assignedAt = nowIso();
+  for (const n of next.notices.filter(
+    x => x.type === 'project_unassigned' && x.targetId === projectId && !x.resolvedAt,
+  ))
+    n.resolvedAt = nowIso();
+  notify(
+    next,
+    assignedTo.id,
+    'project_assigned',
+    'You have a new project',
+    `${actor.name} assigned ${project.name} to you.`,
+    project.id,
+  );
+  return { state: next, status: 'assigned', project, assignedBy: actor, assignedTo };
+}
+export function createTask(
+  state: CRMState,
+  actorId: string,
+  input: TaskInput,
+): { state: CRMState; task: Task; duplicates: Task[] } {
+  const actor = who(state, actorId);
+  validateTaskInput(input);
+  if (!state.projects.some(x => x.id === input.projectId)) throw new Error('Project not found');
+  if (!state.members.some(x => x.id === input.assigneeId)) throw new Error('Assignee not found');
+  const next = clone(state);
+  const duplicates = findSimilarTasks(next, input);
+  const task: Task = {
+    id: id(),
+    title: input.title.trim(),
+    projectId: input.projectId,
+    assigneeId: input.assigneeId,
+    createdBy: actorId,
+    requestedBy: input.requestedBy || '',
+    purpose: input.purpose || '',
+    description: input.description || '',
+    priority: input.priority || 'medium',
+    status: 'todo',
+    receivedAt: nowIso(),
+    plannedStart: input.plannedStart || null,
+    startedAt: null,
+    dueDate: input.dueDate || null,
+  };
+  next.tasks.unshift(task);
+  next.activities.unshift({
+    id: id(),
+    taskId: task.id,
+    actorId,
+    type: 'created',
+    message: 'Created the task',
+    createdAt: nowIso(),
+  });
+  if (task.assigneeId !== actorId)
+    notify(
+      next,
+      task.assigneeId,
+      'task_assigned',
+      'Task assigned to you',
+      `${actor.name} assigned ${task.title}`,
+      task.id,
+    );
+  return { state: next, task, duplicates };
+}
+export function addTaskActivity(
+  state: CRMState,
+  actorId: string,
+  taskId: string,
+  message: string,
+  status?: TaskStatus,
+): CRMState {
+  const actor = who(state, actorId);
+  const next = clone(state);
+  const task = next.tasks.find(x => x.id === taskId);
+  if (!task) throw new Error('Task not found');
+  if (
+    status &&
+    task.assigneeId !== actorId &&
+    task.createdBy !== actorId &&
+    !['admin', 'senior_pm'].includes(actor.role)
+  )
+    throw new Error('Only the assignee, creator, or manager may change task status');
+  if (!status && !message.trim()) throw new Error('Add a comment');
+  if (status && task.status !== status) {
+    const previous = task.status;
+    task.status = status;
+    if (status === 'in_progress' && !task.startedAt) task.startedAt = nowIso();
+    next.activities.unshift({
+      id: id(),
+      taskId,
+      actorId,
+      type: 'status_changed',
+      message: `Changed status from ${formatStatus(previous)} to ${formatStatus(status)}`,
+      createdAt: nowIso(),
+    });
+  }
+  if (message.trim())
+    next.activities.unshift({
+      id: id(),
+      taskId,
+      actorId,
+      type: 'comment',
+      message: message.trim(),
+      createdAt: nowIso(),
+    });
+  return next;
+}
+export function markNotificationsRead(state: CRMState, actorId: string): CRMState {
+  who(state, actorId);
+  const next = clone(state);
+  for (const n of next.notices.filter(x => x.recipientId === actorId && !x.readAt))
+    n.readAt = nowIso();
+  return next;
+}
+export function ingestVerifiedPaidEvent(
+  state: CRMState,
+  event: PaidEvent,
+): { state: CRMState; status: 'recorded' | 'duplicate'; payment: Payment } {
+  if (!event.externalId || event.amount <= 0 || !Number.isFinite(event.amount) || !event.currency)
+    throw new Error('Invalid paid event');
+  const next = clone(state),
+    existing = next.payments.find(x => x.externalId === event.externalId);
+  if (existing) return { state: next, status: 'duplicate', payment: existing };
+  if (!next.clients.some(c => c.id === event.clientId)) throw new Error('Client not found');
+  if (event.projectId && !next.projects.some(p => p.id === event.projectId))
+    throw new Error('Project not found');
+  const payment: Payment = {
+    id: id(),
+    externalId: event.externalId,
+    clientId: event.clientId,
+    projectId: event.projectId || null,
+    amount: event.amount,
+    currency: event.currency,
+    billing: event.billing,
+    occurredAt: event.occurredAt,
+  };
+  next.payments.push(payment);
+  for (const manager of next.members.filter(x => ['admin', 'senior_pm', 'pm'].includes(x.role)))
+    notify(
+      next,
+      manager.id,
+      'payment_received',
+      'Paid order received',
+      `${event.currency} ${event.amount.toFixed(2)} ${event.billing === 'recurring' ? 'renewal' : 'payment'}; ${payment.projectId ? 'linked to project' : 'project setup needed'}.`,
+      payment.id,
+    );
+  return { state: next, status: 'recorded', payment };
+}

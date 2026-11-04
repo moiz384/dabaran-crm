@@ -1,0 +1,17 @@
+{
+  "name": "@dabaran/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Business rules and API contract shared by the Dabaran CRM frontend and backend",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "tsx --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.0"
+  }
+}

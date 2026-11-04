@@ -1,0 +1,53 @@
+/**
+ * Works out WHO is calling, and gives the request a repository bound to that member.
+ *
+ * Demo mode: the `X-Demo-User` header names a seeded member (defaults to a Senior PM).
+ * Live mode: `Authorization: Bearer <Supabase access token>` is verified with Supabase Auth.
+ */
+import type { RequestHandler, Response } from 'express';
+import { createClient } from '@supabase/supabase-js';
+import { DEMO_USER_HEADER } from '@dabaran/shared';
+import type { AppConfig } from '../config';
+import type { CRMRepository } from '../repositories/CRMRepository';
+import { DEFAULT_DEMO_USER, DemoRepository, type DemoStore } from '../repositories/DemoRepository';
+import { SupabaseRepository } from '../repositories/SupabaseRepository';
+import { HttpError } from './errors';
+
+/** The signed-in member's repository, set by `authenticate`. */
+export function repo(res: Response): CRMRepository {
+  const repository = res.locals.repo as CRMRepository | undefined;
+  if (!repository) throw new HttpError(500, 'Request was not authenticated');
+  return repository;
+}
+
+export function authenticate(config: AppConfig, demoStore: DemoStore | null): RequestHandler {
+  if (config.demoMode && demoStore) {
+    return (req, res, next) => {
+      const memberId = req.header(DEMO_USER_HEADER) || DEFAULT_DEMO_USER;
+      if (!demoStore.state.members.some(m => m.id === memberId)) {
+        throw new HttpError(401, `Unknown demo user "${memberId}"`);
+      }
+      res.locals.repo = new DemoRepository(demoStore, memberId);
+      next();
+    };
+  }
+
+  return async (req, res, next) => {
+    if (!config.supabaseUrl || !config.supabasePublishableKey) {
+      throw new HttpError(503, 'Supabase is not configured on the API server');
+    }
+    const token = req.header('authorization')?.match(/^Bearer (.+)$/i)?.[1];
+    if (!token) throw new HttpError(401, 'Sign in is required');
+
+    // A client that acts as this user, so database Row Level Security applies.
+    const db = createClient(config.supabaseUrl, config.supabasePublishableKey, {
+      global: { headers: { Authorization: `Bearer ${token}` } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data, error } = await db.auth.getUser(token);
+    if (error || !data.user) throw new HttpError(401, 'Session expired — please sign in again');
+
+    res.locals.repo = new SupabaseRepository(db, data.user.id);
+    next();
+  };
+}
