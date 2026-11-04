@@ -1,3 +1,5 @@
+import { isEnabled } from '@dabaran/shared';
+
 /** Server settings, read once from environment variables (see backend/.env.example). */
 export interface AppConfig {
   port: number;
@@ -10,7 +12,7 @@ export interface AppConfig {
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   return {
     port: Number(env.PORT) || 4000,
-    demoMode: env.DEMO_MODE === 'true',
+    demoMode: isEnabled(env.DEMO_MODE),
     supabaseUrl: env.SUPABASE_URL || '',
     supabasePublishableKey: env.SUPABASE_PUBLISHABLE_KEY || '',
   };

@@ -1,7 +1,7 @@
 // Business-rule tests. Run with: npm test -w @dabaran/shared
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as d from '../src/domain';
+import * as d from '../src/index';
 const fixture = () => ({
   members: [
     { id: 's', name: 'Senior', role: 'senior_pm' },
@@ -137,4 +137,10 @@ test('clients require a legal name and are added to the front of the list', () =
   });
   assert.equal(result.state.clients[0].legalName, 'Beta LLC');
   assert.equal(result.state.clients.length, 2);
+});
+test('on/off environment flags accept common spellings', () => {
+  for (const on of ['true', 'True', ' TRUE ', '"true"', "'true'", '1', 'yes'])
+    assert.equal(d.isEnabled(on), true, on);
+  for (const off of [undefined, '', 'false', '0', 'no', 'tru', 'live'])
+    assert.equal(d.isEnabled(off), false, String(off));
 });

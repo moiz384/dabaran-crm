@@ -5,8 +5,9 @@
  */
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import { DEMO_MODE } from '@/lib/config';
 export async function proxy(request: NextRequest) {
-  if (process.env.NEXT_PUBLIC_DEMO_MODE === 'true') return NextResponse.next({ request });
+  if (DEMO_MODE) return NextResponse.next({ request });
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) {
     if (request.nextUrl.pathname.startsWith('/login')) return NextResponse.next({ request });
     return NextResponse.redirect(new URL('/login?error=not_configured', request.url));
