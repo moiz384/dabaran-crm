@@ -109,7 +109,35 @@ API_URL=http://localhost:4000   # where the backend runs
 
 5. Configure the Auth redirect callback (`https://your-host/auth/callback`) and validate role and RLS behavior with real test accounts before deployment.
 
-**Deployment notes:** the backend is a normal long-running Node server (`node backend/dist/server.js`); host it anywhere Node runs. `API_URL` is read when the frontend is **built** (Next.js bakes rewrites into the build), so set it before `npm run build`.
+## Deploy to Vercel
+
+The repository deploys as **two Vercel projects** from the same GitHub repo. Create the backend first, because the frontend needs its URL.
+
+**1. Backend (API)** — Add New → Project → import the repo:
+
+| Setting          | Value                                                                         |
+| ---------------- | ----------------------------------------------------------------------------- |
+| Project name     | e.g. `dabaran-crm-api`                                                        |
+| Root Directory   | `backend`                                                                     |
+| Framework Preset | Other (build settings come from `backend/vercel.json` — leave defaults)       |
+| Env variables    | `DEMO_MODE=true` (live: `false` + `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`) |
+
+`npm run build:vercel` bundles the whole API into one self-contained function (`backend/.vercel/output`, Vercel Build Output API), so the deployment does not rely on Vercel compiling TypeScript or resolving workspace packages. Check it at `https://<backend-domain>/api/health`.
+
+**2. Frontend (web app)** — Add New → Project → import the same repo again:
+
+| Setting          | Value                                                                                                                                                                     |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Project name     | e.g. `dabaran-crm`                                                                                                                                                        |
+| Root Directory   | `frontend`                                                                                                                                                                |
+| Framework Preset | Next.js (auto-detected)                                                                                                                                                   |
+| Env variables    | `API_URL=https://<backend-domain>` (no trailing slash), `NEXT_PUBLIC_DEMO_MODE=true` (live: `false` + `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`) |
+
+`API_URL` and `NEXT_PUBLIC_*` are read at **build** time — after changing them, redeploy the frontend.
+
+**Demo mode on Vercel:** the API runs as serverless functions, so the in-memory demo data can reset after idle periods or differ between concurrent instances. That is fine for showing the UI; for dependable data connect Supabase (live mode is stateless and suits Vercel). Demo mode has no sign-in, so anyone with the link can view and edit the illustrative data.
+
+Outside Vercel, the backend is a normal Node server: `npm run build -w @dabaran/backend && npm start -w @dabaran/backend`.
 
 **Security:** `SUPABASE_SERVICE_ROLE_KEY` and `PAYMENT_PORTAL_WEBHOOK_SECRET` belong only in `backend/.env` — never in `frontend/` or any `NEXT_PUBLIC_` variable. The backend uses the user's own token for CRM data, so database policies keep enforcing shared visibility and role-limited writes. Do not grant public registrations Admin automatically. The `assign_pending_project_pm` SQL function locks the target row so two Senior PMs cannot overwrite one another's initial assignment.
 
@@ -147,8 +175,9 @@ dabaran-crm/
 │   └── tests/domain.test.ts     Business-rule tests
 │
 ├── backend/                     @dabaran/backend — Express API server
-│   ├── src/server.ts            Entry point: loads .env, starts listening
-│   ├── src/app.ts               Builds the app: public routes → authenticate → CRM routes → errors
+│   ├── src/server.ts            Local entry point: loads .env, starts listening
+│   ├── src/createApp.ts         Builds the app: public routes → authenticate → CRM routes → errors
+│   ├── src/vercel.ts            Vercel entry (no listen); bundled by scripts/build-vercel.mjs
 │   ├── src/config.ts            Environment variables
 │   ├── src/http/                auth.ts (who is calling), body.ts (input parsing), errors.ts
 │   ├── src/routes/              workspace, projects, tasks, clients, paymentPortal

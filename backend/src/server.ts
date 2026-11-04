@@ -1,5 +1,5 @@
-/** Entry point: load backend/.env, build the app and listen. */
-import { createApp } from './app';
+/** Local / Node-host entry point: load backend/.env, build the app and listen on PORT. */
+import { createApp } from './createApp';
 import { loadConfig } from './config';
 
 try {

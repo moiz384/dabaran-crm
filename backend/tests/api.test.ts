@@ -14,7 +14,7 @@ import {
   type ErrorResponse,
   type WorkspaceResponse,
 } from '@dabaran/shared';
-import { createApp } from '../src/app';
+import { createApp } from '../src/createApp';
 import type { AppConfig } from '../src/config';
 
 const DEMO: AppConfig = { port: 0, demoMode: true, supabaseUrl: '', supabasePublishableKey: '' };
