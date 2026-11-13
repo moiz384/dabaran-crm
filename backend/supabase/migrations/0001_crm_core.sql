@@ -1,7 +1,7 @@
 -- Dabaran CRM · initial database migration.
 -- Run in Supabase SQL Editor or via `supabase db push` AFTER reviewing in your environment.
 -- Never paste a Supabase service-role key into browser code.
-create extension if not exists pgcrypto;
+-- gen_random_uuid() is built into PostgreSQL 13+, so no extension is needed.
 
 create type public.app_role as enum ('admin','senior_pm','pm','production');
 create type public.project_status as enum ('planning','in_progress','on_hold','completed');
@@ -137,7 +137,8 @@ create or replace function public.init_profile() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
  insert into public.profiles (id,display_name,role)
- values (new.id,coalesce(new.raw_user_meta_data->>'full_name',new.email,''),'production');
+ -- Google sends full_name; OIDC providers such as Zoho send name. Fall back to the email address.
+ values (new.id,coalesce(new.raw_user_meta_data->>'full_name',new.raw_user_meta_data->>'name',new.email,''),'production');
  return new;
 end $$;
 create trigger after_auth_user_created after insert on auth.users for each row execute function public.init_profile();
@@ -161,6 +162,14 @@ alter table public.payments enable row level security;
 alter table public.integration_events enable row level security;
 alter table public.mailboxes enable row level security;
 alter table public.mailbox_permissions enable row level security;
+
+-- Table access for signed-in users. Explicit so the migration does not depend on Supabase's
+-- automatic grants; the row-level policies below still decide which rows each user may touch.
+grant usage on schema public to authenticated;
+grant select on all tables in schema public to authenticated;
+grant insert, update on public.clients, public.projects, public.tasks to authenticated;
+grant insert on public.task_activity to authenticated;
+grant update on public.profiles, public.notifications to authenticated;
 
 -- Full company visibility is intentional: there is NO budget or project read-access approval.
 create policy profiles_read on public.profiles for select to authenticated using (true);
@@ -199,7 +208,8 @@ begin
    if new.pm_id is not null then new.assigned_by=auth.uid(); new.assigned_at=now(); end if;
  elsif tg_op='UPDATE' then
    if new.pm_id is distinct from old.pm_id or new.assigned_by is distinct from old.assigned_by or new.assigned_at is distinct from old.assigned_at then
-     if current_setting('app.allow_assign_pm',true) <> 'true' then
+     -- coalesce: the setting is NULL unless the assign function set it, and NULL <> 'true' is not true.
+     if coalesce(current_setting('app.allow_assign_pm',true),'') <> 'true' then
        raise exception 'Project manager assignment requires the assignment function';
      end if;
    end if;
