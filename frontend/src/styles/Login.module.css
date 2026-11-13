@@ -1,0 +1,241 @@
+/* Sign-in screen (Figma "00 · Shared Login"): photo panel on the left, sign-in column on the right. */
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 620fr) minmax(0, 820fr);
+  min-height: 100vh;
+  background: #fff;
+  color: #17233b;
+  font-family: Manrope, Arial, sans-serif;
+}
+
+.photoPanel {
+  position: relative;
+  overflow: hidden;
+  background: #17233b;
+}
+
+.photo {
+  object-fit: cover;
+  object-position: center;
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 51px 24px 46px;
+}
+
+.workspaceLabel {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: pre;
+}
+
+.panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 100%;
+  max-width: 500px;
+  /* Extra top padding sits the block slightly below centre, as in the design. */
+  padding: 120px 0 24px;
+  text-align: center;
+}
+
+.title {
+  margin: 0;
+  font-family: 'Plus Jakarta Sans', Manrope, sans-serif;
+  font-size: 39px;
+  font-weight: 600;
+  line-height: 49px;
+  letter-spacing: -0.01em;
+}
+
+.subtitle {
+  margin: 11px 0 0;
+  font-size: 16px;
+  color: #778297;
+}
+
+.sectionLabel {
+  margin: 51px 0 25px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #778297;
+}
+
+.provider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 13px;
+  width: 100%;
+  height: 56px;
+  padding: 0 20px;
+  border: 1px solid #e7ebf2;
+  border-radius: 10px;
+  background: #fff;
+  color: #182235;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.provider:hover:not(:disabled) {
+  border-color: #cfd6e3;
+  background: #fafbfd;
+  box-shadow: 0 2px 8px rgba(23, 35, 59, 0.06);
+}
+
+.provider:active:not(:disabled) {
+  background: #f3f5f9;
+}
+
+.provider:focus-visible {
+  outline: 2px solid #6655e8;
+  outline-offset: 2px;
+}
+
+.provider:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.googleLogo {
+  width: 25px;
+  height: 25px;
+  flex: none;
+}
+
+/* The supplied Zoho mark is two layers: the four letter tiles and the small wordmark under them. */
+.zohoLogo {
+  position: relative;
+  width: 51px;
+  height: 23px;
+  flex: none;
+}
+
+.zohoTiles {
+  position: absolute;
+  inset: 1.8% 0.7% 21.53% 0.71%;
+  width: auto;
+  height: auto;
+}
+
+.zohoWordmark {
+  position: absolute;
+  inset: 86.62% 30.92% 1.8% 30.93%;
+  width: auto;
+  height: auto;
+}
+
+.divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  margin: 14px 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #8791a1;
+}
+
+.divider::before,
+.divider::after {
+  content: '';
+  width: 140px;
+  height: 1px;
+  background: #e3e7ee;
+}
+
+.policy {
+  margin: 55px 0 0;
+  padding-top: 4px;
+  border-top: 1px solid #e7ebf2;
+  font-size: 13px;
+  color: #778297;
+}
+
+.invite {
+  margin: 55px 0 0;
+  font-size: 13px;
+  color: #778297;
+}
+
+.alert {
+  margin: 24px 0 0;
+  padding: 12px 14px;
+  border: 1px solid #f3c7c7;
+  border-radius: 10px;
+  background: #fdf3f3;
+  color: #a33a3a;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.demoLink {
+  display: inline-block;
+  margin-top: 18px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #6655e8;
+  text-decoration: none;
+}
+
+.demoLink:hover {
+  text-decoration: underline;
+}
+
+.copyright {
+  margin: 0;
+  font-size: 12px;
+  color: #778297;
+}
+
+/* Below tablet width the photo panel drops away and the sign-in column fills the screen. */
+@media (max-width: 900px) {
+  .page {
+    grid-template-columns: 1fr;
+  }
+
+  .photoPanel {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .main {
+    padding: 32px 16px 28px;
+  }
+
+  .panel {
+    padding: 48px 0 32px;
+  }
+
+  .title {
+    font-size: 31px;
+    line-height: 40px;
+  }
+
+  .sectionLabel {
+    margin-top: 40px;
+  }
+
+  .divider::before,
+  .divider::after {
+    width: 96px;
+  }
+
+  .policy,
+  .invite {
+    margin-top: 40px;
+  }
+}
