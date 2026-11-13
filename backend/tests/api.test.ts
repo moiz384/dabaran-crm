@@ -7,11 +7,14 @@ import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import {
+  AVATAR_MAX_BYTES,
   DEMO_USER_HEADER,
   type AssignPMResponse,
+  type AvatarResponse,
   type CreateProjectResponse,
   type CreateTaskResponse,
   type ErrorResponse,
+  type UpdateMemberResponse,
   type WorkspaceResponse,
 } from '@dabaran/shared';
 import { createApp } from '../src/createApp';
@@ -183,6 +186,77 @@ describe('demo mode API', () => {
     const { status, body } = await call<ErrorResponse>('GET', '/api/nope');
     assert.equal(status, 404);
     assert.match(body.error, /No route/);
+  });
+
+  test('Admin sets role and department; others cannot', async () => {
+    const ok = await call<UpdateMemberResponse>('PATCH', '/api/members/prod-1', 'admin-1', {
+      role: 'pm',
+      department: 'Content',
+    });
+    assert.equal(ok.status, 200);
+    assert.equal(ok.body.member.role, 'pm');
+    assert.equal(ok.body.member.department, 'Content');
+
+    const cleared = await call<UpdateMemberResponse>('PATCH', '/api/members/prod-1', 'admin-1', {
+      department: null,
+    });
+    assert.equal(cleared.body.member.department, undefined);
+    assert.equal(cleared.body.member.role, 'pm', 'role untouched when omitted');
+
+    const notAdmin = await call<ErrorResponse>('PATCH', '/api/members/pm-1', 'senior-1', {
+      department: 'SEO',
+    });
+    assert.equal(notAdmin.status, 400);
+    assert.match(notAdmin.body.error, /Only an Admin/);
+
+    const ownRole = await call<ErrorResponse>('PATCH', '/api/members/admin-1', 'admin-1', {
+      role: 'pm',
+    });
+    assert.match(ownRole.body.error, /own role/);
+
+    const badDept = await call<ErrorResponse>('PATCH', '/api/members/pm-1', 'admin-1', {
+      department: 'Dev Team',
+    });
+    assert.equal(badDept.status, 400);
+    assert.match(badDept.body.error, /department/);
+  });
+
+  describe('profile photo', () => {
+    // Smallest valid PNG signature + a few bytes is enough for the signature check.
+    const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
+
+    function upload(bytes: Buffer, contentType: string, user = 'pm-1') {
+      return fetch(base + '/api/me/avatar', {
+        method: 'PUT',
+        headers: { 'Content-Type': contentType, [DEMO_USER_HEADER]: user },
+        body: bytes,
+      });
+    }
+
+    test('upload is visible to every member, then can be removed', async () => {
+      const res = await upload(PNG, 'image/png');
+      assert.equal(res.status, 200);
+      const { avatarUrl } = (await res.json()) as AvatarResponse;
+      assert.match(avatarUrl ?? '', /^data:image\/png;base64,/);
+
+      // Another member sees pm-1's photo in the shared member list.
+      const seen = await call<WorkspaceResponse>('GET', '/api/workspace', 'prod-1');
+      assert.equal(seen.body.state.members.find(m => m.id === 'pm-1')?.avatarUrl, avatarUrl);
+
+      const removed = await call<AvatarResponse>('DELETE', '/api/me/avatar', 'pm-1');
+      assert.deepEqual(removed.body, { avatarUrl: null });
+      const after = await call<WorkspaceResponse>('GET', '/api/workspace', 'pm-1');
+      assert.equal(after.body.state.members.find(m => m.id === 'pm-1')?.avatarUrl, null);
+    });
+
+    test('rejects non-image types, fake images and oversized files', async () => {
+      assert.equal((await upload(PNG, 'application/pdf')).status, 415);
+      const fake = await upload(Buffer.from('<svg onload=alert(1)>'), 'image/png');
+      assert.equal(fake.status, 400);
+      assert.match(((await fake.json()) as ErrorResponse).error, /not a valid image/);
+      const huge = Buffer.concat([PNG, Buffer.alloc(AVATAR_MAX_BYTES)]);
+      assert.equal((await upload(huge, 'image/png')).status, 413);
+    });
   });
 });
 

@@ -7,15 +7,18 @@
 import {
   DEMO_USER_HEADER,
   type AssignPMResponse,
+  type AvatarResponse,
   type ClientInput,
   type CreateClientResponse,
   type CreateProjectResponse,
   type CreateTaskResponse,
   type ErrorResponse,
+  type MemberUpdate,
   type OkResponse,
   type ProjectInput,
   type TaskActivityRequest,
   type TaskInput,
+  type UpdateMemberResponse,
   type WorkspaceResponse,
 } from '@dabaran/shared';
 import { DEMO_MODE } from './config';
@@ -41,16 +44,22 @@ async function authHeaders(demoPersona: string): Promise<Record<string, string>>
  * @param getDemoPersona returns the member id to act as in demo mode (ignored in live mode).
  */
 export function createApiClient(getDemoPersona: () => string) {
-  async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+  /** JSON by default; a Blob body (e.g. an image) is sent as-is with its own type. */
+  async function request<T>(
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+    path: string,
+    body?: unknown,
+  ): Promise<T> {
+    const isBlob = body instanceof Blob;
     let res: Response;
     try {
       res = await fetch(`/api${path}`, {
         method,
         headers: {
-          'Content-Type': 'application/json',
+          'Content-Type': isBlob ? body.type : 'application/json',
           ...(await authHeaders(getDemoPersona())),
         },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: body === undefined ? undefined : isBlob ? body : JSON.stringify(body),
       });
     } catch {
       throw new ApiError(0, 'Cannot reach the API server. Check your connection.');
@@ -86,6 +95,15 @@ export function createApiClient(getDemoPersona: () => string) {
     createClient: (input: ClientInput) => request<CreateClientResponse>('POST', '/clients', input),
 
     markAllNotificationsRead: () => request<OkResponse>('POST', '/notifications/read-all'),
+
+    /** Admin only: change a staff member's role and/or department. */
+    updateMember: (memberId: string, changes: MemberUpdate) =>
+      request<UpdateMemberResponse>('PATCH', `/members/${encodeURIComponent(memberId)}`, changes),
+
+    /** `photo` must be a JPEG, PNG or WebP blob (see prepareAvatar). */
+    uploadAvatar: (photo: Blob) => request<AvatarResponse>('PUT', '/me/avatar', photo),
+
+    removeAvatar: () => request<AvatarResponse>('DELETE', '/me/avatar'),
 
     resetDemo: () => request<OkResponse>('POST', '/demo/reset'),
   };

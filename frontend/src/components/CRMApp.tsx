@@ -168,7 +168,16 @@ export default function CRMApp() {
         return <IntegrationsPage />;
 
       case 'settings':
-        return <SettingsPage state={state} actor={actor} />;
+        return (
+          <SettingsPage
+            state={state}
+            actor={actor}
+            onUploadAvatar={store.uploadAvatarAction}
+            onRemoveAvatar={store.removeAvatarAction}
+            onUpdateMember={store.updateMemberAction}
+            onError={store.setError}
+          />
+        );
     }
   }
 

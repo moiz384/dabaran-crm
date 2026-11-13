@@ -27,6 +27,8 @@ export interface Member {
   role: Role;
   department?: string;
   email?: string;
+  /** Profile photo URL, visible to every team member. Null/absent → show initials. */
+  avatarUrl?: string | null;
 }
 export interface Client {
   id: string;
@@ -153,6 +155,18 @@ export const DEPARTMENTS: Department[] = [
   'Video / Motion Design',
   'Other',
 ];
+/** Teams a staff member can belong to: the project departments plus Management. */
+export type StaffDepartment = 'Management' | Department;
+export const STAFF_DEPARTMENTS: StaffDepartment[] = ['Management', ...DEPARTMENTS];
+export const ROLES: Role[] = ['admin', 'senior_pm', 'pm', 'production'];
+
+/** What an Admin may change about a staff member. Omitted fields stay as they are. */
+export interface MemberUpdate {
+  role?: Role;
+  /** null clears the department. */
+  department?: StaffDepartment | null;
+}
+
 export const TASK_STATUSES: TaskStatus[] = ['todo', 'in_progress', 'blocked', 'completed'];
 export const PRIORITIES: Priority[] = ['low', 'medium', 'high', 'urgent'];
 export const ROLE_LABEL: Record<Role, string> = {
@@ -264,6 +278,40 @@ export function validateTaskInput(input: TaskInput): void {
 export function validateClientInput(input: ClientInput): void {
   if (!input.legalName.trim()) throw new Error('Client legal name is required');
 }
+/**
+ * Checks an Admin's staff change. Only Admins manage staff, and an Admin cannot change their
+ * own role (so the workspace can't lose its last Admin by accident).
+ */
+export function validateMemberUpdate(actor: Member, memberId: string, changes: MemberUpdate): void {
+  if (!canManageStaff(actor.role)) throw new Error('Only an Admin can change staff details');
+  if (changes.role === undefined && changes.department === undefined)
+    throw new Error('Nothing to update');
+  if (changes.role !== undefined && !ROLES.includes(changes.role)) throw new Error('Unknown role');
+  if (
+    changes.department !== undefined &&
+    changes.department !== null &&
+    !STAFF_DEPARTMENTS.includes(changes.department)
+  )
+    throw new Error('Unknown department');
+  if (memberId === actor.id && changes.role !== undefined && changes.role !== actor.role)
+    throw new Error('You cannot change your own role');
+}
+
+export function updateMember(
+  state: CRMState,
+  actorId: string,
+  memberId: string,
+  changes: MemberUpdate,
+): { state: CRMState; member: Member } {
+  validateMemberUpdate(who(state, actorId), memberId, changes);
+  const next = clone(state);
+  const member = next.members.find(m => m.id === memberId);
+  if (!member) throw new Error('Staff member not found');
+  if (changes.role !== undefined) member.role = changes.role;
+  if (changes.department !== undefined) member.department = changes.department ?? undefined;
+  return { state: next, member };
+}
+
 export function createClient(
   state: CRMState,
   actorId: string,

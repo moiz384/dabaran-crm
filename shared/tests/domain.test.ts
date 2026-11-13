@@ -144,3 +144,21 @@ test('on/off environment flags accept common spellings', () => {
   for (const off of [undefined, '', 'false', '0', 'no', 'tru', 'live'])
     assert.equal(d.isEnabled(off), false, String(off));
 });
+test('only Admins manage staff; they cannot change their own role', () => {
+  const state = fixture() as d.CRMState;
+  const { member } = d.updateMember(state, 'a', 'm', { role: 'senior_pm', department: 'SEO' });
+  assert.equal(member.role, 'senior_pm');
+  assert.equal(member.department, 'SEO');
+  assert.equal(
+    d.updateMember(state, 'a', 'a', { department: 'Management' }).member.department,
+    'Management',
+  );
+  assert.equal(d.updateMember(state, 'a', 'm', { department: null }).member.department, undefined);
+  assert.throws(() => d.updateMember(state, 'a', 'a', { role: 'pm' }), /own role/);
+  assert.throws(() => d.updateMember(state, 's', 'm', { department: 'SEO' }), /Only an Admin/);
+  assert.throws(
+    () => d.updateMember(state, 'a', 'm', { department: 'Dev Team' as d.StaffDepartment }),
+    /Unknown department/,
+  );
+  assert.throws(() => d.updateMember(state, 'a', 'nobody', { department: 'SEO' }), /not found/);
+});

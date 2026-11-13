@@ -32,6 +32,9 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   } else if (err?.type === 'entity.parse.failed') {
     status = 400;
     message = 'Request body must be valid JSON';
+  } else if (err?.type === 'entity.too.large') {
+    status = 413;
+    message = 'Request body is too large';
   } else if (err instanceof Error) {
     status = 400;
     message = err.message;

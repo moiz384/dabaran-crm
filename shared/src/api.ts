@@ -13,14 +13,20 @@
  * | POST   | /api/tasks/:taskId/activity            | TaskActivityRequest  | OkResponse             |
  * | POST   | /api/clients                           | ClientInput          | CreateClientResponse   |
  * | POST   | /api/notifications/read-all            | –                    | OkResponse             |
+ * | PATCH  | /api/members/:memberId     (Admin)     | MemberUpdate         | UpdateMemberResponse   |
+ * | PUT    | /api/me/avatar                         | image bytes (*)      | AvatarResponse         |
+ * | DELETE | /api/me/avatar                         | –                    | AvatarResponse         |
  * | POST   | /api/demo/reset            (demo only) | –                    | OkResponse             |
  * | POST   | /api/payment-portal/webhook            | portal event         | 501 until verified     |
+ *
+ * (*) Raw image body, not JSON: `Content-Type` is one of AVATAR_CONTENT_TYPES, at most
+ *     AVATAR_MAX_BYTES. The frontend crops/shrinks photos to 256×256 before uploading.
  *
  * Authentication:
  *   live mode → `Authorization: Bearer <Supabase access token>`
  *   demo mode → `X-Demo-User: <member id>` (ignored outside demo mode)
  */
-import type { Client, CRMState, Project, Task, TaskStatus } from './domain';
+import type { Client, CRMState, Member, Project, Task, TaskStatus } from './domain';
 
 export const DEMO_USER_HEADER = 'X-Demo-User';
 
@@ -49,6 +55,10 @@ export interface CreateClientResponse {
   client: Client;
 }
 
+export interface UpdateMemberResponse {
+  member: Member;
+}
+
 export interface TaskActivityRequest {
   /** Comment text; may be empty when only the status changes. */
   message: string;
@@ -71,6 +81,16 @@ export interface AssignPMResponse {
 
 export interface OkResponse {
   ok: true;
+}
+
+/** Profile photo upload limits (also enforced by the storage bucket in Supabase). */
+export const AVATAR_CONTENT_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+export type AvatarContentType = (typeof AVATAR_CONTENT_TYPES)[number];
+export const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
+
+/** The caller's profile photo after an upload or removal (null = initials). */
+export interface AvatarResponse {
+  avatarUrl: string | null;
 }
 
 export interface ErrorResponse {

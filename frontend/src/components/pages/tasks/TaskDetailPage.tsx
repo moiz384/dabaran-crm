@@ -88,7 +88,7 @@ export function TaskDetailPage({
               const author = findMember(state, a.actorId);
               return (
                 <div className={styles.activityRow} key={a.id}>
-                  <Avatar name={author?.name || 'User'} size="sm" />
+                  <Avatar name={author?.name || 'User'} src={author?.avatarUrl} size="sm" />
                   <div>
                     <div>
                       <strong>{author?.name || 'Team member'}</strong>

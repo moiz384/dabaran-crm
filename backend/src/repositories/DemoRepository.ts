@@ -10,9 +10,13 @@ import {
   createProject,
   createTask,
   markNotificationsRead,
+  updateMember,
   type AssignPMResponse,
+  type AvatarContentType,
   type ClientInput,
   type CRMState,
+  type Member,
+  type MemberUpdate,
   type ProjectInput,
   type TaskInput,
   type TaskStatus,
@@ -85,5 +89,30 @@ export class DemoRepository implements CRMRepository {
 
   async markAllNotificationsRead() {
     this.store.state = markNotificationsRead(this.store.state, this.actorId);
+  }
+
+  async updateMember(memberId: string, changes: MemberUpdate) {
+    const result = updateMember(this.store.state, this.actorId, memberId, changes);
+    this.store.state = result.state;
+    return result.member;
+  }
+
+  /** Demo photos are kept in memory as data URLs (no file storage in demo mode). */
+  async setAvatar(image: Buffer, contentType: AvatarContentType) {
+    const avatarUrl = `data:${contentType};base64,${image.toString('base64')}`;
+    this.patchOwnMember({ avatarUrl });
+    return avatarUrl;
+  }
+
+  async removeAvatar() {
+    this.patchOwnMember({ avatarUrl: null });
+  }
+
+  private patchOwnMember(changes: Partial<Member>) {
+    const { state } = this.store;
+    this.store.state = {
+      ...state,
+      members: state.members.map(m => (m.id === this.actorId ? { ...m, ...changes } : m)),
+    };
   }
 }

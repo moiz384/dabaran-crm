@@ -13,6 +13,8 @@ import { errorHandler, notFound } from './http/errors';
 import { createDemoStore } from './repositories/DemoRepository';
 import { clientRoutes } from './routes/clients';
 import { paymentPortalRoutes } from './routes/paymentPortal';
+import { memberRoutes } from './routes/members';
+import { profileRoutes } from './routes/profile';
 import { projectRoutes } from './routes/projects';
 import { taskRoutes } from './routes/tasks';
 import { workspaceRoutes } from './routes/workspace';
@@ -33,7 +35,15 @@ export function createApp(config: AppConfig) {
 
   // ── Everything below requires a signed-in member ──
   app.use('/api', authenticate(config, demoStore));
-  app.use('/api', workspaceRoutes, projectRoutes, taskRoutes, clientRoutes);
+  app.use(
+    '/api',
+    workspaceRoutes,
+    projectRoutes,
+    taskRoutes,
+    clientRoutes,
+    memberRoutes,
+    profileRoutes,
+  );
 
   if (demoStore) {
     app.post('/api/demo/reset', (_req, res) => {

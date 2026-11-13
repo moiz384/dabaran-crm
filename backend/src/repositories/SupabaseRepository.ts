@@ -9,14 +9,17 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   canSelectPM,
   validateClientInput,
+  validateMemberUpdate,
   validateProjectInput,
   validateTaskInput,
   type Activity,
   type AssignPMResponse,
+  type AvatarContentType,
   type Client,
   type ClientInput,
   type CRMState,
   type Member,
+  type MemberUpdate,
   type Notice,
   type Payment,
   type Project,
@@ -37,7 +40,16 @@ const toMember = (r: Row): Member => ({
   name: r.display_name,
   role: r.role,
   department: r.department || undefined,
+  avatarUrl: r.avatar_url ?? null,
 });
+
+/** Supabase Storage bucket for profile photos; each user owns the folder named by their id. */
+const AVATAR_BUCKET = 'avatars';
+const AVATAR_EXTENSION: Record<AvatarContentType, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+};
 
 const toClient = (r: Row): Client => ({
   id: r.id,
@@ -262,5 +274,57 @@ export class SupabaseRepository implements CRMRepository {
         .eq('recipient_id', this.actorId)
         .is('read_at', null),
     );
+  }
+
+  async updateMember(memberId: string, changes: MemberUpdate): Promise<Member> {
+    // Same rules as demo mode for clear messages; RLS + the guard trigger enforce them again.
+    const actor = toMember(
+      check(await this.db.from('profiles').select('*').eq('id', this.actorId).single()) as Row,
+    );
+    validateMemberUpdate(actor, memberId, changes);
+
+    const update: Row = {};
+    if (changes.role !== undefined) update.role = changes.role;
+    if (changes.department !== undefined) update.department = changes.department;
+    const rows = check(
+      await this.db.from('profiles').update(update).eq('id', memberId).select(),
+    ) as Row[];
+    if (!rows?.length) throw new Error('Staff member not found');
+    return toMember(rows[0]);
+  }
+
+  /**
+   * Uploads to avatars/<user id>/<timestamp>.<ext> (storage policies only allow the user's own
+   * folder), saves the public URL via set_my_avatar, then deletes the user's older photos.
+   * A new file name each time means browsers and CDNs never show a stale cached photo.
+   */
+  async setAvatar(image: Buffer, contentType: AvatarContentType): Promise<string> {
+    const path = `${this.actorId}/${Date.now()}.${AVATAR_EXTENSION[contentType]}`;
+    const storage = this.db.storage.from(AVATAR_BUCKET);
+    check(await storage.upload(path, image, { contentType, upsert: false }));
+    const avatarUrl = storage.getPublicUrl(path).data.publicUrl;
+    try {
+      check(await this.db.rpc('set_my_avatar', { p_url: avatarUrl }));
+    } catch (e) {
+      await storage.remove([path]); // don't leave an orphaned upload behind
+      throw e;
+    }
+    await this.deleteOwnPhotos(path);
+    return avatarUrl;
+  }
+
+  async removeAvatar(): Promise<void> {
+    check(await this.db.rpc('set_my_avatar', { p_url: null }));
+    await this.deleteOwnPhotos();
+  }
+
+  /** Best-effort cleanup of the user's stored photos, optionally keeping one path. */
+  private async deleteOwnPhotos(keepPath?: string) {
+    const storage = this.db.storage.from(AVATAR_BUCKET);
+    const { data } = await storage.list(this.actorId, { limit: 100 });
+    const old = (data ?? [])
+      .map(file => `${this.actorId}/${file.name}`)
+      .filter(path => path !== keepPath);
+    if (old.length) await storage.remove(old);
   }
 }

@@ -63,7 +63,7 @@ export function PMPortfolio({
                 className={`${styles.pmRosterItem} ${pm.id === activePM ? styles.pmRosterSelected : ''}`}
                 onClick={() => onSelectPM(pm.id)}
               >
-                <Avatar name={pm.name} />
+                <Avatar name={pm.name} src={pm.avatarUrl} />
                 <div>
                   <strong>{pm.name}</strong>
                   <small>

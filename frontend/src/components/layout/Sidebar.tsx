@@ -1,6 +1,6 @@
 import type { ComponentType, ReactNode } from 'react';
 import Image from 'next/image';
-import { PanelLeftClose, PanelLeftOpen, PlugZap, Settings2, UserRoundPlus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, PlugZap, Settings2, UserRoundPlus } from 'lucide-react';
 import { canAssignPendingPM, type Member } from '@dabaran/shared';
 import { roleLabel } from '@/lib/selectors';
 import { Avatar } from '@/components/ui';
@@ -48,16 +48,23 @@ export function Sidebar({ actor, page, collapsed, onToggleCollapsed, onNavigate 
           />
           {!collapsed && <strong>dabaran</strong>}
         </button>
-        <button
-          className={styles.collapseBtn}
-          onClick={onToggleCollapsed}
-          aria-label="Toggle sidebar"
-        >
-          {collapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
-        </button>
       </div>
 
-      {!collapsed && <span className={styles.navCategory}>WORKSPACE</span>}
+      {/* Round toggle sitting on the sidebar's right border: ‹ collapses, › opens. */}
+      <button
+        className={styles.collapseBtn}
+        onClick={onToggleCollapsed}
+        aria-label={collapsed ? 'Open sidebar' : 'Collapse sidebar'}
+        aria-expanded={!collapsed}
+        title={collapsed ? 'Open sidebar' : 'Collapse sidebar'}
+      >
+        {collapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
+      </button>
+
+      {/* Section labels stay in the layout when collapsed (just hidden) so icons don't move. */}
+      <span className={styles.navCategory} aria-hidden={collapsed}>
+        WORKSPACE
+      </span>
       <nav className={styles.navList} aria-label="Main navigation">
         {MAIN_NAV.map(item => (
           <NavLink
@@ -71,7 +78,9 @@ export function Sidebar({ actor, page, collapsed, onToggleCollapsed, onNavigate 
         ))}
       </nav>
 
-      {!collapsed && <span className={styles.navCategoryAdmin}>ADMINISTRATION</span>}
+      <span className={styles.navCategoryAdmin} aria-hidden={collapsed}>
+        ADMINISTRATION
+      </span>
       <nav className={styles.navList} aria-label="Administration">
         {canAssignPendingPM(actor.role) && link('assignments', 'PM Assignments', UserRoundPlus)}
         {actor.role === 'admin' && link('integrations', 'Integrations', PlugZap)}
@@ -79,7 +88,7 @@ export function Sidebar({ actor, page, collapsed, onToggleCollapsed, onNavigate 
       </nav>
 
       <div className={styles.sideAccount}>
-        <Avatar name={actor.name} />
+        <Avatar name={actor.name} src={actor.avatarUrl} />
         {!collapsed && (
           <div>
             <strong>{actor.name}</strong>

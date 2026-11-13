@@ -1,8 +1,11 @@
 import type {
   AssignPMResponse,
+  AvatarContentType,
   Client,
   ClientInput,
   CRMState,
+  Member,
+  MemberUpdate,
   Project,
   ProjectInput,
   Task,
@@ -34,4 +37,12 @@ export interface CRMRepository {
   createClient(input: ClientInput): Promise<Client>;
 
   markAllNotificationsRead(): Promise<void>;
+
+  /** Admin only: change a staff member's role and/or department. */
+  updateMember(memberId: string, changes: MemberUpdate): Promise<Member>;
+
+  /** Store the member's profile photo (already validated) and return its public URL. */
+  setAvatar(image: Buffer, contentType: AvatarContentType): Promise<string>;
+  /** Remove the member's profile photo. */
+  removeAvatar(): Promise<void>;
 }

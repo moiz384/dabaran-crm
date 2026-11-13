@@ -32,7 +32,7 @@ export function AccountMenu({
   return (
     <div className={styles.relative}>
       <button className={styles.accountButton} onClick={onToggle}>
-        <Avatar name={actor.name} />
+        <Avatar name={actor.name} src={actor.avatarUrl} />
         <span>{actor.name.split(' ')[0]}</span>
         <ChevronDown size={14} />
       </button>

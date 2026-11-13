@@ -10,6 +10,7 @@ import {
   findSimilarTasks,
   type AssignPMResponse,
   type CRMState,
+  type MemberUpdate,
   type ProjectInput,
   type TaskInput,
   type TaskStatus,
@@ -145,6 +146,14 @@ export function useCRM() {
       run(() => api.addTaskActivity(taskId, { message: comment, status }), 'Task activity saved'),
 
     markReadAction: () => run(() => api.markAllNotificationsRead()),
+
+    updateMemberAction: (memberId: string, changes: MemberUpdate) =>
+      run(async () => (await api.updateMember(memberId, changes)).member, 'Staff details saved'),
+
+    uploadAvatarAction: (photo: Blob) =>
+      run(() => api.uploadAvatar(photo), 'Profile photo updated'),
+
+    removeAvatarAction: () => run(() => api.removeAvatar(), 'Profile photo removed'),
 
     addClientAction: (legalName: string, brandName: string, summary: string) =>
       run(
