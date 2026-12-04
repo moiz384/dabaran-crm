@@ -13,21 +13,37 @@ import {
   updateMember,
   AUDIT_ACTION_LABEL,
   canManageStaff,
+  canReadThread,
+  emailDomain,
+  htmlToText,
+  replyRecipients,
+  replySubject,
   ROLE_LABEL,
+  validateOutgoingEmail,
   type AssignPMResponse,
   type AuditAction,
   type AuditEntry,
   type AvatarContentType,
   type ClientInput,
+  type ComposeInput,
   type CRMState,
+  type EmailAddress,
+  type EmailMessage,
+  type InboxResponse,
+  type Mailbox,
   type Member,
   type MemberUpdate,
   type ProjectInput,
+  type ReplyInput,
   type StaffRecord,
   type TaskInput,
   type TaskStatus,
+  type ThreadResponse,
+  type ThreadSummary,
 } from '@dabaran/shared';
 import { seedAudit, seedCRM } from '../data/seed';
+import { seedMail, type DemoMail, type DemoThread } from '../data/seedMail';
+import { sanitizeComposedHtml, sanitizeReceivedHtml } from '../mail/sanitize';
 import { HttpError } from '../http/errors';
 import type { CRMRepository } from './CRMRepository';
 
@@ -39,6 +55,8 @@ export interface DemoStore {
   state: CRMState;
   /** Newest first, like the database's audit_log. */
   audit: AuditEntry[];
+  /** Sample mailboxes and conversations for the shared inbox. */
+  mail: DemoMail;
   reset(): void;
 }
 
@@ -46,9 +64,11 @@ export function createDemoStore(): DemoStore {
   const store: DemoStore = {
     state: seedCRM(),
     audit: seedAudit(),
+    mail: seedMail(),
     reset() {
       store.state = seedCRM();
       store.audit = seedAudit();
+      store.mail = seedMail();
     },
   };
   return store;
@@ -134,7 +154,7 @@ export class DemoRepository implements CRMRepository {
   }
 
   async listPeople(): Promise<StaffRecord[]> {
-    this.requireAdmin();
+    await this.requireAdmin();
     return this.store.state.members.map(m => ({
       id: m.id,
       name: m.name,
@@ -149,14 +169,14 @@ export class DemoRepository implements CRMRepository {
   }
 
   async listAudit(): Promise<AuditEntry[]> {
-    this.requireAdmin();
+    await this.requireAdmin();
     return this.store.audit;
   }
 
-  private requireAdmin() {
+  async requireAdmin() {
     const actor = this.store.state.members.find(m => m.id === this.actorId);
     if (!actor || !canManageStaff(actor.role)) {
-      throw new HttpError(403, 'Only Admins can see staff management and the audit log');
+      throw new HttpError(403, 'Only Admins can do this');
     }
   }
 
@@ -184,6 +204,184 @@ export class DemoRepository implements CRMRepository {
       },
       ...this.store.audit,
     ].slice(0, 500);
+  }
+
+  // ─── Shared inbox ─────────────────────────────────────────────────────────
+
+  async loadInbox(): Promise<InboxResponse> {
+    const { actor, mailboxes, readable } = this.mailAccess();
+    const threads = this.store.mail.threads
+      .map(t => this.summarize(t))
+      .filter(t => canReadThread(actor, t, readable))
+      .sort((a, b) => b.lastMessageAt.localeCompare(a.lastMessageAt));
+    return { mailboxes, threads, sendingEnabled: true };
+  }
+
+  async loadThread(threadId: string): Promise<ThreadResponse> {
+    return this.threadResponse(this.readableThread(threadId));
+  }
+
+  async markThreadRead(threadId: string) {
+    this.readableThread(threadId).unread = false;
+  }
+
+  async linkThread(threadId: string, projectId: string | null): Promise<ThreadResponse> {
+    const thread = this.readableThread(threadId);
+    if (projectId === null) {
+      Object.assign(thread, { projectId: null, clientId: null, linkSource: null });
+    } else {
+      const project = this.store.state.projects.find(p => p.id === projectId);
+      if (!project) throw new Error('Project not found');
+      Object.assign(thread, { projectId, clientId: project.clientId, linkSource: 'manual' });
+    }
+    return this.threadResponse(thread);
+  }
+
+  async replyToThread(threadId: string, input: ReplyInput): Promise<ThreadResponse> {
+    const thread = this.readableThread(threadId);
+    const mailbox = this.sendingMailbox(input.mailboxId);
+    const earlier = this.messagesOf(thread.id);
+    const { to, cc } = replyRecipients(earlier, mailbox.address, input.replyAll === true);
+    const subject = replySubject(earlier[earlier.length - 1]?.subject ?? '');
+    this.send(thread, mailbox, to, cc, subject, input.html);
+    thread.unread = false;
+    if (!thread.mailboxIds.includes(mailbox.id)) thread.mailboxIds.push(mailbox.id);
+    return this.threadResponse(thread);
+  }
+
+  async composeEmail(input: ComposeInput): Promise<ThreadResponse> {
+    const mailbox = this.sendingMailbox(input.mailboxId);
+    const project = input.projectId
+      ? this.store.state.projects.find(p => p.id === input.projectId)
+      : null;
+    if (input.projectId && !project) throw new Error('Project not found');
+    const thread: DemoThread = {
+      id: `thread-${Date.now()}-${this.store.mail.threads.length + 1}`,
+      projectId: project?.id ?? null,
+      clientId: project?.clientId ?? null,
+      linkSource: project ? 'manual' : null,
+      mailboxIds: [mailbox.id],
+      unread: false,
+    };
+    const asAddress = (email: string): EmailAddress => ({ name: '', email: email.trim() });
+    // Validate before the thread exists, so a rejected email leaves nothing behind.
+    this.send(
+      thread,
+      mailbox,
+      input.to.map(asAddress),
+      (input.cc ?? []).map(asAddress),
+      input.subject.trim(),
+      input.html,
+    );
+    this.store.mail.threads.push(thread);
+    return this.threadResponse(thread);
+  }
+
+  /** The member's view of the mailboxes, and which ones they may read. */
+  private mailAccess() {
+    const actor = this.store.state.members.find(m => m.id === this.actorId);
+    if (!actor) throw new HttpError(401, 'Unknown demo user');
+    const mailboxes: Mailbox[] = this.store.mail.mailboxes.map(
+      ({ ownerId, readers, senders, ...m }) => ({
+        ...m,
+        canRead: actor.role === 'admin' || ownerId === actor.id || readers.includes(actor.id),
+        canSend: ownerId === actor.id || senders.includes(actor.id),
+      }),
+    );
+    const readable = new Set(mailboxes.filter(m => m.canRead).map(m => m.id));
+    return { actor, mailboxes, readable };
+  }
+
+  /** The thread, if this member may read it; otherwise 404 (don't reveal that it exists). */
+  private readableThread(threadId: string): DemoThread {
+    const { actor, readable } = this.mailAccess();
+    const thread = this.store.mail.threads.find(t => t.id === threadId);
+    if (!thread || !canReadThread(actor, thread, readable)) {
+      throw new HttpError(404, 'Conversation not found');
+    }
+    return thread;
+  }
+
+  private sendingMailbox(mailboxId: string): Mailbox {
+    const mailbox = this.mailAccess().mailboxes.find(m => m.id === mailboxId);
+    if (!mailbox) throw new Error('Mailbox not found');
+    return mailbox;
+  }
+
+  private messagesOf(threadId: string) {
+    return this.store.mail.messages
+      .filter(m => m.threadId === threadId)
+      .sort((a, b) => a.sentAt.localeCompare(b.sentAt));
+  }
+
+  /** Validates, then records the email as sent (demo mode doesn't deliver anything). */
+  private send(
+    thread: DemoThread,
+    mailbox: Mailbox,
+    to: EmailAddress[],
+    cc: EmailAddress[],
+    subject: string,
+    rawHtml: string,
+  ) {
+    const html = sanitizeComposedHtml(rawHtml);
+    validateOutgoingEmail({
+      mailbox,
+      to: to.map(a => a.email),
+      cc: cc.map(a => a.email),
+      html,
+      subject,
+      internalDomains: this.store.mail.mailboxes.map(m => emailDomain(m.address)),
+    });
+    const message: EmailMessage = {
+      id: `msg-${Date.now()}-${this.store.mail.messages.length + 1}`,
+      threadId: thread.id,
+      from: { name: mailbox.displayName, email: mailbox.address },
+      to,
+      cc,
+      subject,
+      sentAt: new Date().toISOString(),
+      html,
+      text: htmlToText(html),
+      direction: 'outbound',
+      sentById: this.actorId,
+      attachments: [],
+    };
+    this.store.mail.messages.push(message);
+  }
+
+  private summarize(thread: DemoThread): ThreadSummary {
+    const messages = this.messagesOf(thread.id);
+    const latest = messages[messages.length - 1];
+    const participants = new Map<string, EmailAddress>();
+    for (const m of messages) {
+      for (const a of [m.from, ...m.to, ...m.cc]) participants.set(a.email.toLowerCase(), a);
+    }
+    return {
+      id: thread.id,
+      subject: messages[0]?.subject ?? '(no subject)',
+      snippet: (latest?.text || htmlToText(latest?.html ?? '')).replace(/\s+/g, ' ').slice(0, 160),
+      from: latest?.from ?? { name: '', email: '' },
+      participants: [...participants.values()],
+      lastMessageAt: latest?.sentAt ?? new Date(0).toISOString(),
+      messageCount: messages.length,
+      unread: thread.unread,
+      hasAttachments: messages.some(m => m.attachments.some(a => !a.inline)),
+      projectId: thread.projectId,
+      clientId: thread.clientId,
+      linkSource: thread.linkSource,
+      mailboxIds: [...thread.mailboxIds],
+    };
+  }
+
+  private threadResponse(thread: DemoThread): ThreadResponse {
+    return {
+      thread: this.summarize(thread),
+      messages: this.messagesOf(thread.id).map(m => ({
+        ...m,
+        html: sanitizeReceivedHtml(m.html),
+        text: m.text || htmlToText(m.html),
+      })),
+    };
   }
 
   /** Demo photos are kept in memory as data URLs (no file storage in demo mode). */

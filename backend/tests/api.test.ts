@@ -15,14 +15,30 @@ import {
   type CreateProjectResponse,
   type CreateTaskResponse,
   type ErrorResponse,
+  type GoogleStatusResponse,
+  type InboxResponse,
   type PeopleResponse,
+  type ThreadResponse,
   type UpdateMemberResponse,
   type WorkspaceResponse,
 } from '@dabaran/shared';
 import { createApp } from '../src/createApp';
+import { sanitizeComposedHtml, sanitizeReceivedHtml } from '../src/mail/sanitize';
 import type { AppConfig } from '../src/config';
 
-const DEMO: AppConfig = { port: 0, demoMode: true, supabaseUrl: '', supabasePublishableKey: '' };
+const NO_GOOGLE = {
+  serviceAccountEmail: '',
+  projectNumber: '',
+  workloadIdentityPoolId: '',
+  workloadIdentityProviderId: '',
+};
+const DEMO: AppConfig = {
+  port: 0,
+  demoMode: true,
+  supabaseUrl: '',
+  supabasePublishableKey: '',
+  google: NO_GOOGLE,
+};
 const LIVE_UNCONFIGURED: AppConfig = { ...DEMO, demoMode: false };
 
 function startServer(config: AppConfig): Promise<{ server: Server; url: string }> {
@@ -236,6 +252,11 @@ describe('demo mode API', () => {
       assert.match(denied.body.error, /Only Admins/);
     }
 
+    const google = await call<GoogleStatusResponse>('GET', '/api/admin/google/status', 'admin-1');
+    assert.equal(google.status, 200);
+    assert.match(google.body.checks[0].detail, /Demo mode/);
+    assert.equal((await call('GET', '/api/admin/google/status', 'pm-1')).status, 403);
+
     await call('PATCH', '/api/members/prod-2', 'admin-1', { role: 'pm' });
     const audit = await call<AuditResponse>('GET', '/api/admin/audit', 'admin-1');
     assert.equal(audit.status, 200);
@@ -245,6 +266,146 @@ describe('demo mode API', () => {
     assert.equal(latest.target, 'Taylor Cole');
     assert.equal(latest.detail, 'Production → Project Manager');
     await call('POST', '/api/demo/reset');
+  });
+
+  describe('shared inbox', () => {
+    test('linked conversations are shared; unlinked ones only reach their mailbox readers', async () => {
+      await call('POST', '/api/demo/reset');
+      const ids = async (user: string) =>
+        (await call<InboxResponse>('GET', '/api/inbox', user)).body.threads.map(t => t.id);
+
+      const admin = await ids('admin-1');
+      const nadia = await ids('senior-1'); // owns mb-nadia, reads projects@
+      const ayra = await ids('pm-1'); // reads projects@ only
+      const erika = await ids('prod-1'); // reads the internal ops@ mailbox only
+
+      assert.equal(admin.length, 7);
+      assert.ok(nadia.includes('thread-5') && !nadia.includes('thread-7'));
+      assert.ok(ayra.includes('thread-4') && !ayra.includes('thread-5'));
+      assert.ok(
+        erika.includes('thread-1') && erika.includes('thread-7') && !erika.includes('thread-4'),
+      );
+
+      // Hidden conversations look exactly like missing ones.
+      const hidden = await call<ErrorResponse>('GET', '/api/inbox/threads/thread-5', 'pm-1');
+      assert.equal(hidden.status, 404);
+    });
+
+    test('linking shares a conversation; reading clears unread', async () => {
+      await call('POST', '/api/demo/reset');
+      const linked = await call<ThreadResponse>(
+        'POST',
+        '/api/inbox/threads/thread-4/link',
+        'pm-1',
+        {
+          projectId: 'project-5',
+        },
+      );
+      assert.equal(linked.status, 200);
+      assert.equal(linked.body.thread.projectId, 'project-5');
+      assert.equal(linked.body.thread.clientId, 'client-5');
+      assert.equal(linked.body.thread.linkSource, 'manual');
+      // Production can now see it.
+      const seen = await call<ThreadResponse>('GET', '/api/inbox/threads/thread-4', 'prod-1');
+      assert.equal(seen.status, 200);
+
+      await call('POST', '/api/inbox/threads/thread-4/read', 'prod-1');
+      const inbox = await call<InboxResponse>('GET', '/api/inbox', 'pm-1');
+      assert.equal(inbox.body.threads.find(t => t.id === 'thread-4')?.unread, false);
+
+      const missing = await call<ErrorResponse>(
+        'POST',
+        '/api/inbox/threads/thread-4/link',
+        'pm-1',
+        {
+          projectId: 'nope',
+        },
+      );
+      assert.equal(missing.status, 400);
+      await call('POST', '/api/demo/reset');
+    });
+
+    test('reply keeps the thread, cleans the HTML and respects send permissions', async () => {
+      await call('POST', '/api/demo/reset');
+      const reply = await call<ThreadResponse>(
+        'POST',
+        '/api/inbox/threads/thread-1/reply',
+        'pm-1',
+        {
+          mailboxId: 'mb-projects',
+          html: '<p onclick="steal()">Thursday <b>works</b><script>alert(1)</script></p>',
+        },
+      );
+      assert.equal(reply.status, 201);
+      const sent = reply.body.messages[reply.body.messages.length - 1];
+      assert.equal(sent.subject, 'Re: Campaign delivery update');
+      assert.deepEqual(
+        sent.to.map(a => a.email),
+        ['taylor@paramountlimo.example'],
+      );
+      assert.equal(sent.sentById, 'pm-1');
+      assert.equal(sent.html, '<p>Thursday <b>works</b></p>');
+
+      // Ayra can't send from Nadia's personal mailbox.
+      const denied = await call<ErrorResponse>(
+        'POST',
+        '/api/inbox/threads/thread-1/reply',
+        'pm-1',
+        {
+          mailboxId: 'mb-nadia',
+          html: '<p>Hi</p>',
+        },
+      );
+      assert.equal(denied.status, 400);
+      assert.match(denied.body.error, /permission/);
+
+      // The internal-only mailbox can't write to clients.
+      const internal = await call<ErrorResponse>('POST', '/api/inbox/compose', 'prod-1', {
+        mailboxId: 'mb-ops',
+        to: ['taylor@paramountlimo.example'],
+        subject: 'Hello',
+        html: '<p>Hi</p>',
+      });
+      assert.equal(internal.status, 400);
+      assert.match(internal.body.error, /internal email only/);
+      await call('POST', '/api/demo/reset');
+    });
+
+    test('compose starts a linked conversation', async () => {
+      await call('POST', '/api/demo/reset');
+      const sent = await call<ThreadResponse>('POST', '/api/inbox/compose', 'pm-1', {
+        mailboxId: 'mb-projects',
+        to: ['client@cedar.example'],
+        cc: ['nadia@dabaran.example'],
+        subject: 'Kick-off',
+        html: '<p>Welcome aboard</p>',
+        projectId: 'project-5',
+      });
+      assert.equal(sent.status, 201);
+      assert.equal(sent.body.thread.projectId, 'project-5');
+      assert.equal(sent.body.thread.subject, 'Kick-off');
+      const inbox = await call<InboxResponse>('GET', '/api/inbox', 'prod-2');
+      assert.equal(inbox.body.threads[0].id, sent.body.thread.id);
+      await call('POST', '/api/demo/reset');
+    });
+
+    test('received HTML keeps its layout but loses anything that can run', () => {
+      const clean = sanitizeReceivedHtml(
+        `<style>p{color:red}</style><table style="width:100%"><tr><td bgcolor="#eee">Hi</td></tr></table>
+<img src="https://x.example/a.png" onerror="steal()"><img src="javascript:alert(1)">
+<a href="javascript:alert(1)">bad</a><a href="https://ok.example">ok</a>
+<iframe src="https://evil.example"></iframe><form action="https://evil.example"><input></form><script>alert(1)</script>`,
+      );
+      assert.match(clean, /<style>p\{color:red\}<\/style>/);
+      assert.match(clean, /<td bgcolor="#eee">Hi<\/td>/);
+      assert.match(clean, /<img src="https:\/\/x.example\/a.png" \/>/);
+      assert.match(
+        clean,
+        /<a href="https:\/\/ok.example" target="_blank" rel="noopener noreferrer">ok<\/a>/,
+      );
+      assert.doesNotMatch(clean, /onerror|javascript:|<iframe|<form|<input|<script/i);
+      assert.equal(sanitizeComposedHtml('<h1 style="x">Big</h1><u>u</u>'), 'Big<u>u</u>');
+    });
   });
 
   describe('profile photo', () => {

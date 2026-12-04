@@ -46,3 +46,20 @@ export function optionalEnum<T extends string>(
   }
   return value as T;
 }
+
+export function optionalBoolean(body: Body, key: string): boolean | undefined {
+  const value = body[key];
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'boolean') throw new HttpError(400, `"${key}" must be true or false`);
+  return value;
+}
+
+/** A list of strings; missing means an empty list. */
+export function stringList(body: Body, key: string): string[] {
+  const value = body[key];
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.some(v => typeof v !== 'string')) {
+    throw new HttpError(400, `"${key}" must be a list of strings`);
+  }
+  return value as string[];
+}

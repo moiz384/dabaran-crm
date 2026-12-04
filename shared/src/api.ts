@@ -16,6 +16,13 @@
  * | PATCH  | /api/members/:memberId     (Admin)     | MemberUpdate         | UpdateMemberResponse   |
  * | GET    | /api/admin/people          (Admin)     | –                    | PeopleResponse         |
  * | GET    | /api/admin/audit           (Admin)     | –                    | AuditResponse          |
+ * | GET    | /api/admin/google/status   (Admin)     | –                    | GoogleStatusResponse   |
+ * | GET    | /api/inbox                             | –                    | InboxResponse          |
+ * | GET    | /api/inbox/threads/:threadId           | –                    | ThreadResponse         |
+ * | POST   | /api/inbox/threads/:threadId/read      | –                    | OkResponse             |
+ * | POST   | /api/inbox/threads/:threadId/link      | LinkThreadRequest    | ThreadResponse         |
+ * | POST   | /api/inbox/threads/:threadId/reply     | ReplyInput           | ThreadResponse         |
+ * | POST   | /api/inbox/compose                     | ComposeInput         | ThreadResponse         |
  * | PUT    | /api/me/avatar                         | image bytes (*)      | AvatarResponse         |
  * | DELETE | /api/me/avatar                         | –                    | AvatarResponse         |
  * | POST   | /api/demo/reset            (demo only) | –                    | OkResponse             |
@@ -38,6 +45,7 @@ import type {
   Task,
   TaskStatus,
 } from './domain';
+import type { EmailMessage, Mailbox, ThreadSummary } from './mail';
 
 export const DEMO_USER_HEADER = 'X-Demo-User';
 
@@ -74,6 +82,36 @@ export interface PeopleResponse {
 /** Newest first. */
 export interface AuditResponse {
   entries: AuditEntry[];
+}
+
+/** One step of the Google Workspace connection test (Integrations page). */
+export interface GoogleCheck {
+  label: string;
+  ok: boolean;
+  detail: string;
+}
+
+export interface GoogleStatusResponse {
+  checks: GoogleCheck[];
+}
+
+/** The conversations the member may read (newest first) and the mailboxes they come from. */
+export interface InboxResponse {
+  mailboxes: Mailbox[];
+  threads: ThreadSummary[];
+  /** False until the Gmail connection is set up: reading works, sending is switched off. */
+  sendingEnabled: boolean;
+}
+
+/** One conversation with every message, oldest first. */
+export interface ThreadResponse {
+  thread: ThreadSummary;
+  messages: EmailMessage[];
+}
+
+/** null unlinks the conversation. */
+export interface LinkThreadRequest {
+  projectId: string | null;
 }
 
 export interface UpdateMemberResponse {

@@ -92,7 +92,7 @@ All endpoints are under `/api` and use JSON; errors are `{ "error": "message" }`
 ## Connect Supabase (next milestone)
 
 1. Create a Supabase project and configure Google OAuth on the Auth provider page.
-2. Run the migrations in `backend/supabase/migrations/` **in order** in the Supabase SQL Editor: `0001_crm_core.sql` (tables, roles, permissions), then `0002_profile_avatars.sql` (profile photos: `avatar_url` column, public `avatars` storage bucket where each user may only write their own folder, `set_my_avatar` function), then `0003_staff_departments.sql` (fixed department list; nobody can change their own role from the app), then `0004_google_workspace_staff.sql` (only `dabaran.com` and `kinetic-flow.com` Google accounts can sign in; `staff_directory` table for the Google Workspace directory sync; email, job title and employee ID on profiles), then `0005_audit_log.sql` (Admin-only `audit_log` table, filled automatically by database triggers on role, department and access changes, PM assignments, new projects and payments). New accounts start with their Google photo when it has one. Until the directory sync is running, Admins set each person's role and department in **People & Roles → Manage**; people the sync manages are edited in Google Admin instead.
+2. Run the migrations in `backend/supabase/migrations/` **in order** in the Supabase SQL Editor: `0001_crm_core.sql` (tables, roles, permissions), then `0002_profile_avatars.sql` (profile photos: `avatar_url` column, public `avatars` storage bucket where each user may only write their own folder, `set_my_avatar` function), then `0003_staff_departments.sql` (fixed department list; nobody can change their own role from the app), then `0004_google_workspace_staff.sql` (only `dabaran.com` and `kinetic-flow.com` Google accounts can sign in; `staff_directory` table for the Google Workspace directory sync; email, job title and employee ID on profiles), then `0005_audit_log.sql` (Admin-only `audit_log` table, filled automatically by database triggers on role, department and access changes, PM assignments, new projects and payments), then `0006_email.sql` (shared inbox: Gmail mailboxes, conversations, messages and attachments, filled by the Gmail sync; conversations linked to a project are readable by all staff, unlinked ones only by Admins and that mailbox's readers). New accounts start with their Google photo when it has one. Until the directory sync is running, Admins set each person's role and department in **People & Roles → Manage**; people the sync manages are edited in Google Admin instead.
 3. Create the first Admin in Supabase Auth, then assign the Admin role from the SQL editor using a **verified Auth user UUID**. New accounts default to Production; nobody can promote themselves via the UI.
 4. Switch both sides to live mode:
 
@@ -159,12 +159,12 @@ Outside Vercel, the backend is a normal Node server: `npm run build -w @dabaran/
 
 ## Connected-service status
 
-| Integration           | Included now                                                     | Needs to become live                                                                                          |
-| --------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Google sign-in        | Live; limited to the dabaran.com and kinetic-flow.com Workspaces | Google Workspace directory sync (roles from CRM Google Groups, title/department from Google profiles)         |
-| `payment.dabaran.com` | Database schema, idempotency business logic, disabled webhook    | Confirm portal API/webhook signing format, verify event authenticity, handle retry/renewal and reconciliation |
-| Gmail                 | Shared inbox UI, mailbox/permission tables                       | OAuth, safe token storage, mail sync, authorized read/reply and manual project matching                       |
-| Fathom                | Integration placeholder only                                     | API credentials, allowed source fields, meeting/project linking                                               |
+| Integration           | Included now                                                                                                       | Needs to become live                                                                                                                      |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Google sign-in        | Live; limited to the dabaran.com and kinetic-flow.com Workspaces                                                   | Google Workspace directory sync (roles from CRM Google Groups, title/department from Google profiles)                                     |
+| `payment.dabaran.com` | Database schema, idempotency business logic, disabled webhook                                                      | Confirm portal API/webhook signing format, verify event authenticity, handle retry/renewal and reconciliation                             |
+| Gmail                 | Shared inbox (read, link to project, reply, new email) on sample data; email tables and read rules in the database | Service account with domain-wide delegation, the Gmail sync filling the email tables, sending through the Gmail API, attachment downloads |
+| Fathom                | Integration placeholder only                                                                                       | API credentials, allowed source fields, meeting/project linking                                                                           |
 
 **Payment endpoint intentionally returns HTTP 501** until the real payment portal's signing/API contract is known. This prevents unverified requests from masquerading as successful payments. The demo does not send email or claim that a payment was received.
 
@@ -225,10 +225,10 @@ dabaran-crm/
 
 ## Next development steps
 
-1. Compare the rendered app with the Figma source screen by screen (including responsive layouts) and build the missing Admin screens (People & Roles, Invite, Role Capabilities, Audit Log).
+1. Compare the rendered app with the Figma source screen by screen (including responsive layouts).
 2. Create the real Supabase project, apply the migration, run role-by-role authorization tests against the API, and replace illustrative sample data.
 3. Build secure payment webhook processing **only after** confirming payment portal specifications.
-4. Connect authorized Gmail mailboxes for reading, linking, and sending email.
+4. Connect the Google Workspace mailboxes (Gmail sync and sending) behind the shared inbox that is already built.
 5. Add Fathom sync, realtime notification delivery, deployment, and release hardening.
 
 This is milestone 1, **not a finished, production-ready CRM**.

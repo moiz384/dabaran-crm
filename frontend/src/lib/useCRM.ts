@@ -9,9 +9,11 @@ import {
   findSimilarProjects,
   findSimilarTasks,
   type AssignPMResponse,
+  type ComposeInput,
   type CRMState,
   type MemberUpdate,
   type ProjectInput,
+  type ReplyInput,
   type TaskInput,
   type TaskStatus,
 } from '@dabaran/shared';
@@ -124,6 +126,23 @@ export function useCRM() {
     }
   }
 
+  /**
+   * Run an API call that doesn't change the workspace (the inbox loads its own data).
+   * Returns the result, or null if it failed (the error is shown in a banner).
+   */
+  async function act<T>(call: () => Promise<T>, success?: string): Promise<T | null> {
+    setError('');
+    if (success) setMessage('');
+    try {
+      const result = await call();
+      if (success) setMessage(success);
+      return result;
+    } catch (e) {
+      setError(errorText(e));
+      return null;
+    }
+  }
+
   return {
     state,
     actorId,
@@ -186,6 +205,26 @@ export function useCRM() {
           return null;
         },
       ),
+
+    /** Admin only: test the Google Workspace connection (Integrations page). */
+    testGoogle: () => act(() => api.googleStatus()),
+
+    /** Shared inbox. Each returns null on failure (the error is shown in the banner). */
+    inbox: {
+      load: () => act(() => api.getInbox()),
+      loadThread: (threadId: string) => act(() => api.getThread(threadId)),
+      /** Quiet: a failure to mark read isn't worth a banner. */
+      markRead: (threadId: string) => api.markThreadRead(threadId).catch(() => null),
+      link: (threadId: string, projectId: string | null, label: string) =>
+        act(
+          () => api.linkThread(threadId, projectId),
+          projectId ? `Conversation linked to ${label}` : 'Conversation unlinked',
+        ),
+      reply: (threadId: string, input: ReplyInput, fromAddress: string) =>
+        act(() => api.replyToThread(threadId, input), `Reply sent from the CRM via ${fromAddress}`),
+      compose: (input: ComposeInput, fromAddress: string) =>
+        act(() => api.composeEmail(input), `Email sent from the CRM via ${fromAddress}`),
+    },
 
     resetDemo: () => {
       if (DEMO_MODE) void run(() => api.resetDemo(), 'Illustrative demo data restored');

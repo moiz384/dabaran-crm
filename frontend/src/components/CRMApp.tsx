@@ -147,7 +147,7 @@ export default function CRMApp() {
       }
 
       case 'inbox':
-        return <InboxPage state={state} />;
+        return <InboxPage state={state} inbox={store.inbox} />;
 
       case 'notifications':
         return (
@@ -169,7 +169,7 @@ export default function CRMApp() {
         );
 
       case 'integrations':
-        return <IntegrationsPage />;
+        return <IntegrationsPage onTestGoogle={store.testGoogle} />;
 
       case 'settings':
         return (

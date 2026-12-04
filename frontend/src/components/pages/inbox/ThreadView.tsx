@@ -1,0 +1,323 @@
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, Link2, Paperclip, Send } from 'lucide-react';
+import {
+  addressLabel,
+  emailDomain,
+  replyRecipients,
+  replySubject,
+  validateOutgoingEmail,
+  type CRMState,
+  type EmailAddress,
+  type EmailMessage,
+  type Mailbox,
+  type ReplyInput,
+  type ThreadResponse,
+} from '@dabaran/shared';
+import { findMember } from '@/lib/selectors';
+import { Avatar, Button } from '@/components/ui';
+import { fileSize, fullTime, threadLabel } from './inboxFormat';
+import { MessageBody } from './MessageBody';
+import { RichEditor } from './RichEditor';
+import styles from '@/styles/CRM.module.css';
+
+const list = (addresses: EmailAddress[]) => addresses.map(addressLabel).join(', ');
+
+/** One conversation (Figma W24/W26): its messages, project link, and the reply box. */
+export function ThreadView({
+  state,
+  open,
+  mailboxes,
+  sendingEnabled,
+  onBack,
+  onLink,
+  onReply,
+}: {
+  state: CRMState;
+  open: ThreadResponse;
+  mailboxes: Mailbox[];
+  sendingEnabled: boolean;
+  /** Small screens: back to the conversation list. */
+  onBack: () => void;
+  onLink: () => void;
+  onReply: (input: ReplyInput, fromAddress: string) => Promise<boolean>;
+}) {
+  const { thread, messages } = open;
+  const label = threadLabel(state, thread);
+  const linked = Boolean(thread.projectId || thread.clientId);
+
+  // Older messages start collapsed, like Gmail; the latest is always open.
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  useEffect(() => setExpanded(new Set()), [thread.id]);
+
+  return (
+    <>
+      <button type="button" className={`${styles.backLink} ${styles.inboxBack}`} onClick={onBack}>
+        <ArrowLeft size={15} /> Conversations
+      </button>
+      <div className={styles.threadHead}>
+        <h2>{thread.subject}</h2>
+        <div className={styles.threadLink}>
+          <span className={linked ? undefined : styles.unlinkedLabel}>
+            {linked ? label : 'Not linked to a project'}
+          </span>
+          <button type="button" className={styles.textLink} onClick={onLink}>
+            <Link2 size={13} /> {linked ? 'Change project' : 'Link to project'}
+          </button>
+        </div>
+        {!linked && (
+          <p className={styles.noteBox}>
+            Only Admins and people with access to this mailbox can see this conversation until
+            it&apos;s linked to a project.
+          </p>
+        )}
+      </div>
+
+      <div className={styles.messageList}>
+        {messages.map((m, i) => {
+          const isLatest = i === messages.length - 1;
+          const isOpen = isLatest || expanded.has(m.id);
+          return (
+            <MessageItem
+              key={m.id}
+              state={state}
+              message={m}
+              open={isOpen}
+              onToggle={
+                isLatest
+                  ? undefined
+                  : () =>
+                      setExpanded(prev => {
+                        const next = new Set(prev);
+                        if (next.has(m.id)) next.delete(m.id);
+                        else next.add(m.id);
+                        return next;
+                      })
+              }
+            />
+          );
+        })}
+      </div>
+
+      <ReplyBox
+        key={thread.id}
+        messages={messages}
+        threadMailboxIds={thread.mailboxIds}
+        mailboxes={mailboxes}
+        sendingEnabled={sendingEnabled}
+        onReply={onReply}
+      />
+    </>
+  );
+}
+
+function MessageItem({
+  state,
+  message: m,
+  open,
+  onToggle,
+}: {
+  state: CRMState;
+  message: EmailMessage;
+  open: boolean;
+  onToggle?: () => void;
+}) {
+  const sender = findMember(state, m.sentById);
+  const head = (
+    <>
+      <Avatar name={addressLabel(m.from)} size="sm" />
+      <span className={styles.messageWho}>
+        <strong>{addressLabel(m.from)}</strong>
+        {open ? (
+          <small>
+            {m.from.email} · {fullTime(m.sentAt)}
+          </small>
+        ) : (
+          <small className={styles.messagePeek}>{m.text.replace(/\s+/g, ' ')}</small>
+        )}
+      </span>
+      {!open && <small className={styles.messageTime}>{fullTime(m.sentAt)}</small>}
+    </>
+  );
+
+  return (
+    <article className={`${styles.message} ${open ? '' : styles.messageCollapsed}`}>
+      {onToggle ? (
+        <button
+          type="button"
+          className={styles.messageHead}
+          onClick={onToggle}
+          aria-expanded={open}
+        >
+          {head}
+        </button>
+      ) : (
+        <div className={styles.messageHead}>{head}</div>
+      )}
+      {open && (
+        <>
+          <p className={styles.messageMeta}>
+            To {list(m.to) || '—'}
+            {m.cc.length > 0 && <> · Cc {list(m.cc)}</>}
+            {sender && <> · Sent from the CRM by {sender.name}</>}
+          </p>
+          <MessageBody html={m.html} text={m.text} />
+          {m.attachments.some(a => !a.inline) && (
+            <div className={styles.attachments}>
+              {m.attachments
+                .filter(a => !a.inline)
+                .map(a => (
+                  <span
+                    key={a.id}
+                    className={styles.attachment}
+                    title="Opening attachments arrives with the Gmail connection"
+                  >
+                    <Paperclip size={14} />
+                    <span>{a.filename}</span>
+                    <small>{fileSize(a.sizeBytes)}</small>
+                  </span>
+                ))}
+            </div>
+          )}
+        </>
+      )}
+    </article>
+  );
+}
+
+function ReplyBox({
+  messages,
+  threadMailboxIds,
+  mailboxes,
+  sendingEnabled,
+  onReply,
+}: {
+  messages: EmailMessage[];
+  threadMailboxIds: string[];
+  mailboxes: Mailbox[];
+  sendingEnabled: boolean;
+  onReply: (input: ReplyInput, fromAddress: string) => Promise<boolean>;
+}) {
+  const sendable = mailboxes.filter(m => m.canSend && m.status === 'connected');
+  // Prefer the mailbox the conversation arrived in, then any client-facing one.
+  const preferred =
+    sendable.find(m => threadMailboxIds.includes(m.id)) ??
+    sendable.find(m => m.canEmailClients) ??
+    sendable[0];
+  const [mailboxId, setMailboxId] = useState(preferred?.id ?? '');
+  const [replyAll, setReplyAll] = useState(false);
+  const [html, setHtml] = useState('');
+  const [resetKey, setResetKey] = useState(0);
+  const [problem, setProblem] = useState('');
+  const [sending, setSending] = useState(false);
+  const [sentOnce, setSentOnce] = useState(false);
+
+  const mailbox = sendable.find(m => m.id === mailboxId);
+  const recipients = useMemo(
+    () => (mailbox ? replyRecipients(messages, mailbox.address, replyAll) : { to: [], cc: [] }),
+    [messages, mailbox, replyAll],
+  );
+  const canWrite = sendingEnabled && Boolean(mailbox);
+
+  const send = async () => {
+    if (!mailbox) return;
+    try {
+      validateOutgoingEmail({
+        mailbox,
+        to: recipients.to.map(a => a.email),
+        cc: recipients.cc.map(a => a.email),
+        html,
+        subject: replySubject(messages[messages.length - 1]?.subject ?? ''),
+        internalDomains: mailboxes.map(m => emailDomain(m.address)),
+      });
+    } catch (e) {
+      setProblem(e instanceof Error ? e.message : 'Check the reply');
+      return;
+    }
+    setProblem('');
+    setSending(true);
+    const sent = await onReply({ mailboxId, html, replyAll }, mailbox.address);
+    setSending(false);
+    if (sent) {
+      setSentOnce(true);
+      setResetKey(k => k + 1);
+    }
+  };
+
+  return (
+    <div className={styles.replyBox}>
+      <div className={styles.replyTop}>
+        <label className={styles.fieldLabel}>
+          <span>Reply via authorized mailbox</span>
+          <select
+            value={mailboxId}
+            disabled={!sendable.length || sending}
+            onChange={e => setMailboxId(e.target.value)}
+          >
+            {!sendable.length && <option value="">No mailbox you can send from</option>}
+            {sendable.map(m => (
+              <option key={m.id} value={m.id}>
+                {m.address}
+                {m.canEmailClients ? '' : ' (internal only)'}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className={styles.segmented} role="group" aria-label="Reply to">
+          <button
+            type="button"
+            aria-pressed={!replyAll}
+            className={replyAll ? '' : styles.segmentOn}
+            onClick={() => setReplyAll(false)}
+          >
+            Reply
+          </button>
+          <button
+            type="button"
+            aria-pressed={replyAll}
+            className={replyAll ? styles.segmentOn : ''}
+            onClick={() => setReplyAll(true)}
+          >
+            Reply all
+          </button>
+        </div>
+      </div>
+      {mailbox && (
+        <p className={styles.messageMeta}>
+          To {list(recipients.to) || '—'}
+          {recipients.cc.length > 0 && <> · Cc {list(recipients.cc)}</>}
+        </p>
+      )}
+      <RichEditor
+        label="Reply"
+        placeholder={
+          sentOnce ? 'Compose another reply…' : 'Write your reply with formatting and links…'
+        }
+        disabled={!canWrite || sending}
+        resetKey={resetKey}
+        onChange={setHtml}
+      />
+      {!sendingEnabled && (
+        <p className={styles.noteBox}>
+          Sending from the CRM turns on once the Gmail connection is set up. Reply from Gmail for
+          now.
+        </p>
+      )}
+      {sendingEnabled && !sendable.length && (
+        <p className={styles.noteBox}>
+          You can read this conversation but can&apos;t send from any connected mailbox. Ask an
+          Admin for send access.
+        </p>
+      )}
+      {problem && (
+        <p className={styles.formError} role="alert">
+          {problem}
+        </p>
+      )}
+      <div className={styles.replyActions}>
+        <Button disabled={!canWrite || sending} onClick={() => void send()}>
+          <Send size={15} /> {sending ? 'Sending…' : sentOnce ? 'Reply again' : 'Send reply'}
+        </Button>
+      </div>
+    </div>
+  );
+}

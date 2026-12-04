@@ -1,0 +1,80 @@
+// Email rules. Run with: npm test -w @dabaran/shared
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as d from '../src/index';
+
+const a = (email: string, name = '') => ({ name, email });
+
+test('who can read a conversation', () => {
+  const linked = { projectId: 'p1', clientId: 'c1', mailboxIds: ['mb-x'] };
+  const unlinked = { projectId: null, clientId: null, mailboxIds: ['mb-x'] };
+  const none = new Set<string>();
+  assert.equal(d.canReadThread({ role: 'production' }, linked, none), true);
+  assert.equal(d.canReadThread({ role: 'production' }, unlinked, none), false);
+  assert.equal(d.canReadThread({ role: 'production' }, unlinked, new Set(['mb-x'])), true);
+  assert.equal(d.canReadThread({ role: 'admin' }, unlinked, none), true);
+});
+
+test('reply goes to the latest sender; reply all adds the others, never ourselves', () => {
+  const box = 'projects@dabaran.com';
+  const messages = [
+    { from: a(box), to: [a('client@acme.example')], cc: [] },
+    {
+      from: a('client@acme.example', 'Client'),
+      to: [a(box), a('boss@acme.example')],
+      cc: [a('Projects@Dabaran.com'), a('nadia@dabaran.com')],
+    },
+  ];
+  assert.deepEqual(d.replyRecipients(messages, box, false), {
+    to: [a('client@acme.example', 'Client')],
+    cc: [],
+  });
+  const all = d.replyRecipients(messages, box, true);
+  assert.deepEqual(
+    all.cc.map(x => x.email),
+    ['boss@acme.example', 'nadia@dabaran.com'],
+  );
+  // Only our own messages so far: follow up with the same people.
+  assert.deepEqual(d.replyRecipients([messages[0]], box, false).to, [a('client@acme.example')]);
+});
+
+test('subjects and plain text', () => {
+  assert.equal(d.replySubject('Campaign update'), 'Re: Campaign update');
+  assert.equal(d.replySubject('RE: Campaign update'), 'RE: Campaign update');
+  assert.equal(
+    d.htmlToText('<p>Hi&nbsp;<b>there</b></p><script>x()</script><p>Bye</p>'),
+    'Hi there\nBye',
+  );
+  assert.equal(d.htmlToText('<tr><td>Mon</td><td>Fixes</td></tr>'), 'Mon Fixes');
+  assert.deepEqual(d.parseAddressList('a@x.com, b@y.com;c@z.com'), [
+    'a@x.com',
+    'b@y.com',
+    'c@z.com',
+  ]);
+});
+
+test('sending rules: permission, recipients, body, and internal-only mailboxes', () => {
+  const client = {
+    address: 'projects@dabaran.com',
+    canSend: true,
+    canEmailClients: true,
+    status: 'connected' as const,
+  };
+  const internal = { ...client, address: 'ops@kinetic-flow.com', canEmailClients: false };
+  const ok = { to: ['client@acme.example'], cc: [], html: '<p>Hello</p>', subject: 'Hi' };
+  assert.doesNotThrow(() => d.validateOutgoingEmail({ mailbox: client, ...ok }));
+  assert.throws(
+    () => d.validateOutgoingEmail({ mailbox: { ...client, canSend: false }, ...ok }),
+    /permission/,
+  );
+  assert.throws(() => d.validateOutgoingEmail({ mailbox: client, ...ok, to: [] }), /recipient/);
+  assert.throws(() => d.validateOutgoingEmail({ mailbox: client, ...ok, to: ['nope'] }), /valid/);
+  assert.throws(
+    () => d.validateOutgoingEmail({ mailbox: client, ...ok, html: '<p> </p>' }),
+    /Write/,
+  );
+  assert.throws(() => d.validateOutgoingEmail({ mailbox: internal, ...ok }), /internal email only/);
+  assert.doesNotThrow(() =>
+    d.validateOutgoingEmail({ mailbox: internal, ...ok, to: ['nadia@dabaran.com'] }),
+  );
+});

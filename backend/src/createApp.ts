@@ -13,6 +13,8 @@ import { errorHandler, notFound } from './http/errors';
 import { createDemoStore } from './repositories/DemoRepository';
 import { adminRoutes } from './routes/admin';
 import { clientRoutes } from './routes/clients';
+import { googleRoutes } from './routes/google';
+import { inboxRoutes } from './routes/inbox';
 import { paymentPortalRoutes } from './routes/paymentPortal';
 import { memberRoutes } from './routes/members';
 import { profileRoutes } from './routes/profile';
@@ -45,6 +47,8 @@ export function createApp(config: AppConfig) {
     memberRoutes,
     profileRoutes,
     adminRoutes,
+    inboxRoutes,
+    googleRoutes(config),
   );
 
   if (demoStore) {

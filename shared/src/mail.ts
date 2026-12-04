@@ -1,0 +1,217 @@
+/**
+ * Email in the CRM (Figma W24–W26 "Shared inbox"): types and rules used by both the Inbox
+ * screen and the API.
+ *
+ * Mail is copied in from the company's Google Workspace mailboxes by the Gmail sync. One
+ * conversation is one thread, even when the same emails sit in several mailboxes.
+ *
+ * Who can read a conversation (same rule as can_read_thread in 0006_email.sql):
+ *   linked to a project or client → every active staff member (everyone sees every project)
+ *   not linked yet                → Admins, and people allowed to read one of its mailboxes
+ */
+import { emailDomain, isCompanyEmail, type Role } from './domain';
+
+export interface EmailAddress {
+  name: string;
+  email: string;
+}
+
+export type MailboxStatus = 'connected' | 'disconnected' | 'error';
+
+/** A connected Google mailbox, with what the signed-in member may do with it. */
+export interface Mailbox {
+  id: string;
+  address: string;
+  displayName: string;
+  /** personal = one person's Gmail; shared = a team address such as projects@. */
+  kind: 'personal' | 'shared';
+  status: MailboxStatus;
+  canRead: boolean;
+  canSend: boolean;
+  /** False on internal-only domains (kinetic-flow.com): they can't email clients. */
+  canEmailClients: boolean;
+  lastSyncedAt: string | null;
+}
+
+/** One row in the conversation list. */
+export interface ThreadSummary {
+  id: string;
+  subject: string;
+  /** Start of the latest message, as plain text. */
+  snippet: string;
+  /** Who sent the latest message. */
+  from: EmailAddress;
+  participants: EmailAddress[];
+  lastMessageAt: string;
+  messageCount: number;
+  unread: boolean;
+  hasAttachments: boolean;
+  projectId: string | null;
+  clientId: string | null;
+  /** auto = matched by the sync; manual = someone chose the project. */
+  linkSource: 'auto' | 'manual' | null;
+  /** The mailboxes this conversation is in. */
+  mailboxIds: string[];
+}
+
+export interface EmailAttachment {
+  id: string;
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
+  /** Inline images (shown inside the message), as opposed to files to download. */
+  inline: boolean;
+}
+
+export interface EmailMessage {
+  id: string;
+  threadId: string;
+  from: EmailAddress;
+  to: EmailAddress[];
+  cc: EmailAddress[];
+  subject: string;
+  sentAt: string;
+  /**
+   * The original HTML with scripts, event handlers and unsafe links removed by the API.
+   * Shown in a sandboxed frame so its styles can't affect the CRM. Empty for plain-text mail.
+   */
+  html: string;
+  text: string;
+  direction: 'inbound' | 'outbound';
+  /** The staff member who sent it from the CRM, if they did. */
+  sentById: string | null;
+  attachments: EmailAttachment[];
+}
+
+export interface ReplyInput {
+  /** The mailbox to send from. */
+  mailboxId: string;
+  /** Formatted body from the CRM editor; the API keeps only simple formatting. */
+  html: string;
+  /** Also reply to everyone else on the latest message. */
+  replyAll?: boolean;
+}
+
+export interface ComposeInput {
+  mailboxId: string;
+  to: string[];
+  cc?: string[];
+  subject: string;
+  html: string;
+  /** Link the new conversation to this project straight away. */
+  projectId?: string | null;
+}
+
+/** Largest message body the CRM editor may send. */
+export const EMAIL_BODY_MAX_CHARS = 50_000; // fits inside the API's 100 kB request limit
+
+const EMAIL_PATTERN = /^[^\s@<>(),;:"[\]]+@[^\s@<>(),;:"[\]]+\.[a-z]{2,}$/i;
+
+export const isValidEmail = (email: string) => EMAIL_PATTERN.test(email.trim());
+
+/** "a@x.com, b@y.com; c@z.com" → ['a@x.com', 'b@y.com', 'c@z.com'] */
+export const parseAddressList = (text: string) =>
+  text
+    .split(/[,;\s]+/)
+    .map(s => s.trim())
+    .filter(Boolean);
+
+/** "Re: Subject", without stacking prefixes. */
+export const replySubject = (subject: string) =>
+  /^\s*re\s*:/i.test(subject) ? subject.trim() : `Re: ${subject.trim() || '(no subject)'}`;
+
+/** "Taylor Chen" or, when the name is missing, the address. */
+export const addressLabel = (a: EmailAddress) => a.name.trim() || a.email;
+
+/** Plain text from simple HTML: for snippets and for checking that a body isn't empty. */
+export function htmlToText(html: string): string {
+  return html
+    .replace(/<(style|script|head)[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<br\s*\/?>|<\/(p|div|li|tr|h[1-6]|blockquote)>/gi, '\n')
+    .replace(/<\/(td|th)>/gi, ' ')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/[ \t\f\v]+/g, ' ')
+    .replace(/\s*\n\s*/g, '\n')
+    .trim();
+}
+
+/** Same rule as can_read_thread in 0006_email.sql. */
+export function canReadThread(
+  viewer: { role: Role },
+  thread: Pick<ThreadSummary, 'projectId' | 'clientId' | 'mailboxIds'>,
+  readableMailboxIds: ReadonlySet<string>,
+): boolean {
+  if (thread.projectId || thread.clientId) return true;
+  if (viewer.role === 'admin') return true;
+  return thread.mailboxIds.some(id => readableMailboxIds.has(id));
+}
+
+const sameAddress = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * Who a reply goes to. Replies answer the latest message that didn't come from the sending
+ * mailbox; Reply all adds everyone else on it. The sending mailbox is never a recipient.
+ */
+export function replyRecipients(
+  messages: Pick<EmailMessage, 'from' | 'to' | 'cc'>[],
+  fromAddress: string,
+  replyAll: boolean,
+): { to: EmailAddress[]; cc: EmailAddress[] } {
+  const latest = messages[messages.length - 1];
+  if (!latest) return { to: [], cc: [] };
+  const answering =
+    [...messages].reverse().find(m => !sameAddress(m.from.email, fromAddress)) ?? null;
+
+  const seen = new Set([fromAddress.trim().toLowerCase()]);
+  const keep = (list: EmailAddress[]) =>
+    list.filter(a => {
+      const key = a.email.trim().toLowerCase();
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+
+  // Every message came from this mailbox: follow up with the same people.
+  const to = keep(answering ? [answering.from] : latest.to);
+  const source = answering ?? latest;
+  const cc = replyAll ? keep([...source.to, ...source.cc]) : [];
+  return { to, cc };
+}
+
+/** Throws a message the user can act on when an email can't be sent. */
+export function validateOutgoingEmail(input: {
+  mailbox: Pick<Mailbox, 'address' | 'canSend' | 'canEmailClients' | 'status'>;
+  to: string[];
+  cc: string[];
+  html: string;
+  subject: string;
+  /** Extra domains that count as the company's own (the connected mailboxes' domains). */
+  internalDomains?: string[];
+}): void {
+  const { mailbox } = input;
+  if (!mailbox.canSend)
+    throw new Error(`You don't have permission to send from ${mailbox.address}`);
+  if (mailbox.status !== 'connected') throw new Error(`${mailbox.address} is not connected`);
+  const recipients = [...input.to, ...input.cc];
+  if (!input.to.length) throw new Error('Add at least one recipient');
+  const invalid = recipients.find(r => !isValidEmail(r));
+  if (invalid) throw new Error(`"${invalid}" is not a valid email address`);
+  if (!input.subject.trim()) throw new Error('Add a subject');
+  if (input.html.length > EMAIL_BODY_MAX_CHARS) throw new Error('The message is too long');
+  if (!htmlToText(input.html)) throw new Error('Write a message');
+
+  // Internal-only mailboxes (kinetic-flow.com) may only write to company addresses.
+  const internal = new Set([emailDomain(mailbox.address), ...(input.internalDomains ?? [])]);
+  const external = recipients.find(r => !isCompanyEmail(r) && !internal.has(emailDomain(r)));
+  if (!mailbox.canEmailClients && external) {
+    throw new Error(
+      `${mailbox.address} is for internal email only. Send to ${external} from a client-facing mailbox.`,
+    );
+  }
+}

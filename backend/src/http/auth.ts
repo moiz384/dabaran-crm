@@ -28,6 +28,7 @@ export function authenticate(config: AppConfig, demoStore: DemoStore | null): Re
         throw new HttpError(401, `Unknown demo user "${memberId}"`);
       }
       res.locals.repo = new DemoRepository(demoStore, memberId);
+      res.locals.userEmail = demoStore.state.members.find(m => m.id === memberId)?.email;
       next();
     };
   }
@@ -55,6 +56,7 @@ export function authenticate(config: AppConfig, demoStore: DemoStore | null): Re
     }
 
     res.locals.repo = new SupabaseRepository(db, data.user.id);
+    res.locals.userEmail = data.user.email;
     next();
   };
 }

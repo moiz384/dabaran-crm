@@ -4,15 +4,19 @@ import type {
   AvatarContentType,
   Client,
   ClientInput,
+  ComposeInput,
   CRMState,
+  InboxResponse,
   Member,
   MemberUpdate,
   Project,
   ProjectInput,
+  ReplyInput,
   StaffRecord,
   Task,
   TaskInput,
   TaskStatus,
+  ThreadResponse,
 } from '@dabaran/shared';
 
 /**
@@ -44,8 +48,20 @@ export interface CRMRepository {
   updateMember(memberId: string, changes: MemberUpdate): Promise<Member>;
   /** Admin only: everyone, including deactivated people and directory entries not signed in yet. */
   listPeople(): Promise<StaffRecord[]>;
+  /** Throws 403 unless the member is an Admin. */
+  requireAdmin(): Promise<void>;
   /** Admin only: newest sensitive changes first. */
   listAudit(): Promise<AuditEntry[]>;
+
+  /** Shared inbox: the conversations the member may read (newest first) and the mailboxes. */
+  loadInbox(): Promise<InboxResponse>;
+  /** One conversation with all its messages. 404 when it doesn't exist or isn't visible. */
+  loadThread(threadId: string): Promise<ThreadResponse>;
+  markThreadRead(threadId: string): Promise<void>;
+  /** Link to a project (its client comes along), or unlink with null. */
+  linkThread(threadId: string, projectId: string | null): Promise<ThreadResponse>;
+  replyToThread(threadId: string, input: ReplyInput): Promise<ThreadResponse>;
+  composeEmail(input: ComposeInput): Promise<ThreadResponse>;
 
   /** Store the member's profile photo (already validated) and return its public URL. */
   setAvatar(image: Buffer, contentType: AvatarContentType): Promise<string>;

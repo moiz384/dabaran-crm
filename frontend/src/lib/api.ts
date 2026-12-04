@@ -10,16 +10,21 @@ import {
   type AuditResponse,
   type AvatarResponse,
   type ClientInput,
+  type ComposeInput,
   type CreateClientResponse,
   type CreateProjectResponse,
   type CreateTaskResponse,
   type ErrorResponse,
+  type GoogleStatusResponse,
+  type InboxResponse,
   type MemberUpdate,
   type OkResponse,
   type PeopleResponse,
   type ProjectInput,
+  type ReplyInput,
   type TaskActivityRequest,
   type TaskInput,
+  type ThreadResponse,
   type UpdateMemberResponse,
   type WorkspaceResponse,
 } from '@dabaran/shared';
@@ -112,6 +117,33 @@ export function createApiClient(getDemoPersona: () => string) {
 
     /** Admin only: the newest sensitive changes first. */
     listAudit: () => request<AuditResponse>('GET', '/admin/audit'),
+
+    /** Admin only: try each step of the Google Workspace connection. */
+    googleStatus: () => request<GoogleStatusResponse>('GET', '/admin/google/status'),
+
+    /** Shared inbox: conversations the member may read, and the connected mailboxes. */
+    getInbox: () => request<InboxResponse>('GET', '/inbox'),
+
+    getThread: (threadId: string) =>
+      request<ThreadResponse>('GET', `/inbox/threads/${encodeURIComponent(threadId)}`),
+
+    markThreadRead: (threadId: string) =>
+      request<OkResponse>('POST', `/inbox/threads/${encodeURIComponent(threadId)}/read`),
+
+    /** null unlinks. */
+    linkThread: (threadId: string, projectId: string | null) =>
+      request<ThreadResponse>('POST', `/inbox/threads/${encodeURIComponent(threadId)}/link`, {
+        projectId,
+      }),
+
+    replyToThread: (threadId: string, input: ReplyInput) =>
+      request<ThreadResponse>(
+        'POST',
+        `/inbox/threads/${encodeURIComponent(threadId)}/reply`,
+        input,
+      ),
+
+    composeEmail: (input: ComposeInput) => request<ThreadResponse>('POST', '/inbox/compose', input),
 
     resetDemo: () => request<OkResponse>('POST', '/demo/reset'),
   };

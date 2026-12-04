@@ -7,9 +7,11 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { HttpError } from '../http/errors';
+import { sanitizeReceivedHtml } from '../mail/sanitize';
 import {
   canManageStaff,
   canSelectPM,
+  htmlToText,
   validateClientInput,
   validateMemberUpdate,
   validateProjectInput,
@@ -20,18 +22,25 @@ import {
   type AvatarContentType,
   type Client,
   type ClientInput,
+  type ComposeInput,
   type CRMState,
+  type EmailMessage,
+  type InboxResponse,
+  type Mailbox,
   type Member,
   type MemberUpdate,
   type Notice,
   type Payment,
   type Project,
   type ProjectInput,
+  type ReplyInput,
   type Role,
   type StaffRecord,
   type Task,
   type TaskInput,
   type TaskStatus,
+  type ThreadResponse,
+  type ThreadSummary,
 } from '@dabaran/shared';
 import type { CRMRepository } from './CRMRepository';
 
@@ -133,6 +142,62 @@ const toPayment = (r: Row): Payment => ({
   billing: r.billing,
   occurredAt: r.occurred_at,
 });
+
+const toMailbox = (r: Row): Mailbox => ({
+  id: r.id,
+  address: r.address,
+  displayName: r.display_name || r.address,
+  kind: r.kind,
+  status: r.connection_status,
+  canRead: r.can_read === true,
+  canSend: r.can_send === true,
+  canEmailClients: r.can_email_clients === true,
+  lastSyncedAt: r.last_synced_at ?? null,
+});
+
+const toThread = (r: Row): ThreadSummary => ({
+  id: r.id,
+  subject: r.subject || '(no subject)',
+  snippet: r.snippet || '',
+  from: { name: r.from_name || '', email: r.from_address || '' },
+  participants: r.participants ?? [],
+  lastMessageAt: r.last_message_at,
+  messageCount: r.message_count ?? 0,
+  unread: r.is_unread === true,
+  hasAttachments: r.has_attachments === true,
+  projectId: r.project_id ?? null,
+  clientId: r.client_id ?? null,
+  linkSource: r.link_source ?? null,
+  mailboxIds: r.mailbox_ids ?? [],
+});
+
+const toMessage = (r: Row): EmailMessage => ({
+  id: r.id,
+  threadId: r.thread_id,
+  from: { name: r.from_name || '', email: r.from_address },
+  to: r.to_addresses ?? [],
+  cc: r.cc_addresses ?? [],
+  subject: r.subject || '',
+  sentAt: r.sent_at,
+  html: sanitizeReceivedHtml(r.body_html || ''),
+  text: r.body_text || htmlToText(r.body_html || ''),
+  direction: r.direction,
+  sentById: r.sent_by ?? null,
+  attachments: ((r.email_attachments ?? []) as Row[]).map(a => ({
+    id: a.id,
+    filename: a.filename || 'attachment',
+    mimeType: a.mime_type,
+    sizeBytes: Number(a.size_bytes) || 0,
+    inline: a.is_inline === true,
+  })),
+});
+
+/** How many conversations the inbox loads at once. */
+const INBOX_LIMIT = 300;
+
+/** Sending goes through the Gmail API, which is connected in a later step. */
+const SENDING_OFF =
+  'Sending from the CRM turns on once the Gmail connection is set up. Reply from Gmail for now.';
 
 /** Supabase returns `{ data, error }` instead of throwing; this turns errors into exceptions. */
 function check<T>(result: { data: T; error: { message: string } | null }): T {
@@ -366,10 +431,70 @@ export class SupabaseRepository implements CRMRepository {
   }
 
   /** Clear 403 for non-Admins; the database's row policies return nothing to them anyway. */
-  private async requireAdmin() {
+  async requireAdmin() {
     if (!canManageStaff(await this.actorRole())) {
-      throw new HttpError(403, 'Only Admins can see staff management and the audit log');
+      throw new HttpError(403, 'Only Admins can do this');
     }
+  }
+
+  // ─── Shared inbox (rows come from the Gmail sync; RLS decides what each person sees) ──
+
+  async loadInbox(): Promise<InboxResponse> {
+    try {
+      const [mailboxes, threads] = await Promise.all([
+        this.db.rpc('my_mailboxes'),
+        this.db
+          .from('email_thread_list')
+          .select('*')
+          .order('last_message_at', { ascending: false })
+          .limit(INBOX_LIMIT),
+      ]);
+      return {
+        mailboxes: ((check(mailboxes) ?? []) as Row[]).map(toMailbox),
+        threads: ((check(threads) ?? []) as Row[]).map(toThread),
+        sendingEnabled: false,
+      };
+    } catch (e) {
+      // Before 0006_email.sql has been run, the table and function don't exist yet.
+      if (e instanceof Error && /my_mailboxes|email_thread_list|schema cache/.test(e.message)) {
+        throw new HttpError(
+          503,
+          'The inbox database is not set up yet (migration 0006_email.sql).',
+        );
+      }
+      throw e;
+    }
+  }
+
+  async loadThread(threadId: string): Promise<ThreadResponse> {
+    const [thread, messages] = await Promise.all([
+      this.db.from('email_thread_list').select('*').eq('id', threadId).maybeSingle(),
+      this.db
+        .from('email_messages')
+        .select('*, email_attachments(*)')
+        .eq('thread_id', threadId)
+        .order('sent_at', { ascending: true }),
+    ]);
+    const row = check(thread) as Row | null;
+    if (!row) throw new HttpError(404, 'Conversation not found');
+    return { thread: toThread(row), messages: ((check(messages) ?? []) as Row[]).map(toMessage) };
+  }
+
+  async markThreadRead(threadId: string): Promise<void> {
+    check(await this.db.rpc('mark_email_thread_read', { p_thread: threadId }));
+  }
+
+  async linkThread(threadId: string, projectId: string | null): Promise<ThreadResponse> {
+    check(await this.db.rpc('link_email_thread', { p_thread: threadId, p_project: projectId }));
+    return this.loadThread(threadId);
+  }
+
+  async replyToThread(_threadId: string, _input: ReplyInput): Promise<ThreadResponse> {
+    throw new HttpError(503, SENDING_OFF);
+  }
+
+  async composeEmail(_input: ComposeInput): Promise<ThreadResponse> {
+    throw new HttpError(503, SENDING_OFF);
   }
 
   /**
