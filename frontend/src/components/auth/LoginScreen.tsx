@@ -2,7 +2,8 @@
 import { useState } from 'react';
 import Image from 'next/image';
 import { createClient } from '@/lib/supabase/client';
-import { DEMO_MODE, ZOHO_PROVIDER_ID } from '@/lib/config';
+import { COMPANY_DOMAINS_TEXT } from '@dabaran/shared';
+import { DEMO_MODE } from '@/lib/config';
 import styles from '@/styles/Login.module.css';
 
 /** Messages for the `?error=` codes the proxy and the auth callback redirect with. */
@@ -10,35 +11,35 @@ const ERROR_MESSAGES: Record<string, string> = {
   not_configured:
     "Sign-in isn't configured for this deployment yet. Please contact your administrator.",
   authentication_failed: "We couldn't sign you in. Please try again.",
+  account_not_allowed: `That account can't sign in. Use your ${COMPANY_DOMAINS_TEXT} Google account.`,
+  no_access: 'Your account does not have access to the CRM yet. Please ask an Admin.',
 };
-
-type Provider = 'google' | 'zoho';
 
 /** Shared sign-in screen for every role (Figma "00 · Shared Login"). */
 export function LoginScreen({ errorCode }: { errorCode?: string }) {
   const [error, setError] = useState(
     errorCode ? (ERROR_MESSAGES[errorCode] ?? ERROR_MESSAGES.authentication_failed) : '',
   );
-  const [pending, setPending] = useState<Provider | null>(null);
+  const [pending, setPending] = useState(false);
 
   /** Starts the Supabase OAuth redirect; Supabase returns to /auth/callback with a code. */
-  async function signIn(provider: Provider) {
+  async function signIn() {
     setError('');
-    if (provider === 'zoho' && !ZOHO_PROVIDER_ID) {
-      setError('Zoho sign-in is not available yet. Please continue with Google.');
-      return;
-    }
-    setPending(provider);
+    setPending(true);
     try {
       const { error } = await createClient().auth.signInWithOAuth({
-        provider: provider === 'google' ? 'google' : ZOHO_PROVIDER_ID!,
-        options: { redirectTo: `${location.origin}/auth/callback` },
+        provider: 'google',
+        options: {
+          redirectTo: `${location.origin}/auth/callback`,
+          // Many staff have accounts on both company domains, so always let them choose.
+          queryParams: { prompt: 'select_account' },
+        },
       });
       // On success the browser is already navigating away, so keep the button busy.
       if (error) throw error;
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to sign in');
-      setPending(null);
+      setPending(false);
     }
   }
 
@@ -68,8 +69,8 @@ export function LoginScreen({ errorCode }: { errorCode?: string }) {
           <button
             type="button"
             className={styles.provider}
-            onClick={() => signIn('google')}
-            disabled={pending !== null}
+            onClick={() => void signIn()}
+            disabled={pending}
           >
             <Image
               src="/login/google-logo.png"
@@ -78,25 +79,9 @@ export function LoginScreen({ errorCode }: { errorCode?: string }) {
               height={25}
               className={styles.googleLogo}
             />
-            {pending === 'google' ? 'Redirecting to Google…' : 'Continue with Google'}
+            {pending ? 'Redirecting to Google…' : 'Continue with Google'}
           </button>
-
-          <div className={styles.divider} role="separator">
-            OR
-          </div>
-
-          <button
-            type="button"
-            className={styles.provider}
-            onClick={() => signIn('zoho')}
-            disabled={pending !== null}
-          >
-            <span className={styles.zohoLogo} aria-hidden="true">
-              <img src="/login/zoho-top.svg" alt="" className={styles.zohoTiles} />
-              <img src="/login/zoho-bottom.svg" alt="" className={styles.zohoWordmark} />
-            </span>
-            {pending === 'zoho' ? 'Redirecting to Zoho…' : 'Continue with Zoho'}
-          </button>
+          <p className={styles.domainHint}>Use your {COMPANY_DOMAINS_TEXT} account</p>
 
           {error && (
             <p role="alert" className={styles.alert}>

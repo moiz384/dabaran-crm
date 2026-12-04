@@ -6,7 +6,7 @@
  */
 import type { RequestHandler, Response } from 'express';
 import { createClient } from '@supabase/supabase-js';
-import { DEMO_USER_HEADER } from '@dabaran/shared';
+import { COMPANY_DOMAINS_TEXT, DEMO_USER_HEADER, isCompanyEmail } from '@dabaran/shared';
 import type { AppConfig } from '../config';
 import type { CRMRepository } from '../repositories/CRMRepository';
 import { DEFAULT_DEMO_USER, DemoRepository, type DemoStore } from '../repositories/DemoRepository';
@@ -46,6 +46,13 @@ export function authenticate(config: AppConfig, demoStore: DemoStore | null): Re
     });
     const { data, error } = await db.auth.getUser(token);
     if (error || !data.user) throw new HttpError(401, 'Session expired — please sign in again');
+    // The database refuses these too (0004_google_workspace_staff.sql); this gives a clear message.
+    if (!isCompanyEmail(data.user.email)) {
+      throw new HttpError(
+        403,
+        `Only company Google Workspace accounts (${COMPANY_DOMAINS_TEXT}) can use the CRM`,
+      );
+    }
 
     res.locals.repo = new SupabaseRepository(db, data.user.id);
     next();

@@ -162,3 +162,24 @@ test('only Admins manage staff; they cannot change their own role', () => {
   );
   assert.throws(() => d.updateMember(state, 'a', 'nobody', { department: 'SEO' }), /not found/);
 });
+test('people managed by Google Workspace cannot be edited in the CRM', () => {
+  const state = fixture() as d.CRMState;
+  state.members.find(m => m.id === 'm')!.managedByGoogle = true;
+  assert.throws(() => d.updateMember(state, 'a', 'm', { role: 'pm' }), /Google Workspace/);
+  assert.throws(() => d.updateMember(state, 'a', 'm', { department: 'SEO' }), /Google Workspace/);
+});
+test('only company Google Workspace accounts are allowed', () => {
+  for (const ok of ['asad@dabaran.com', 'Someone@Kinetic-Flow.com', ' x@dabaran.com '])
+    assert.equal(d.isCompanyEmail(ok), true, ok);
+  for (const no of [
+    'someone@gmail.com',
+    'x@dabaran.com.evil.io',
+    'x@sub.dabaran.com',
+    'dabaran.com',
+    '',
+    null,
+    undefined,
+  ])
+    assert.equal(d.isCompanyEmail(no), false, String(no));
+  assert.equal(d.emailDomain('A@DABARAN.COM'), 'dabaran.com');
+});

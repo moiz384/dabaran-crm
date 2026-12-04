@@ -115,45 +115,10 @@
   flex: none;
 }
 
-/* The supplied Zoho mark is two layers: the four letter tiles and the small wordmark under them. */
-.zohoLogo {
-  position: relative;
-  width: 51px;
-  height: 23px;
-  flex: none;
-}
-
-.zohoTiles {
-  position: absolute;
-  inset: 1.8% 0.7% 21.53% 0.71%;
-  width: auto;
-  height: auto;
-}
-
-.zohoWordmark {
-  position: absolute;
-  inset: 86.62% 30.92% 1.8% 30.93%;
-  width: auto;
-  height: auto;
-}
-
-.divider {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 22px;
-  margin: 14px 0;
-  font-size: 12px;
-  font-weight: 600;
-  color: #8791a1;
-}
-
-.divider::before,
-.divider::after {
-  content: '';
-  width: 140px;
-  height: 1px;
-  background: #e3e7ee;
+.domainHint {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: #778297;
 }
 
 .policy {

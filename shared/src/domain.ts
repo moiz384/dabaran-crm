@@ -27,6 +27,13 @@ export interface Member {
   role: Role;
   department?: string;
   email?: string;
+  /** Job title from Google Workspace, e.g. "CEO". Display only: the role decides permissions. */
+  jobTitle?: string;
+  /**
+   * True once the Google Workspace directory sync manages this person: role, department and
+   * job title then come from Google and can't be edited in the CRM.
+   */
+  managedByGoogle?: boolean;
   /** Profile photo URL, visible to every team member. Null/absent → show initials. */
   avatarUrl?: string | null;
 }
@@ -183,6 +190,32 @@ export const canSelectPM = (role: Role) => role !== 'production';
 export const canAssignPendingPM = (role: Role) => role === 'admin' || role === 'senior_pm';
 export const canChangeProjectStatus = canAssignPendingPM;
 export const canManageStaff = (role: Role) => role === 'admin';
+
+/**
+ * The company's Google Workspace domains: the only accounts that may sign in.
+ * Keep in step with the workspace_domains table (0004_google_workspace_staff.sql).
+ */
+export const WORKSPACE_DOMAINS = [
+  { domain: 'dabaran.com', label: 'Dabaran', canEmailClients: true },
+  { domain: 'kinetic-flow.com', label: 'Kinetic Flow', canEmailClients: false },
+] as const;
+export type WorkspaceDomain = (typeof WORKSPACE_DOMAINS)[number]['domain'];
+
+/** The lower-case domain of an email address, or '' when there is none. */
+export const emailDomain = (email: string | null | undefined) => {
+  const at = (email ?? '').lastIndexOf('@');
+  return at < 0
+    ? ''
+    : (email ?? '')
+        .slice(at + 1)
+        .trim()
+        .toLowerCase();
+};
+/** True for an account on one of the company's Google Workspace domains. */
+export const isCompanyEmail = (email: string | null | undefined) =>
+  WORKSPACE_DOMAINS.some(w => w.domain === emailDomain(email));
+/** "dabaran.com or kinetic-flow.com", for messages. */
+export const COMPANY_DOMAINS_TEXT = WORKSPACE_DOMAINS.map(w => w.domain).join(' or ');
 export const normalized = (s: string) =>
   s
     .trim()
@@ -282,10 +315,15 @@ export function validateClientInput(input: ClientInput): void {
  * Checks an Admin's staff change. Only Admins manage staff, and an Admin cannot change their
  * own role (so the workspace can't lose its last Admin by accident).
  */
-export function validateMemberUpdate(actor: Member, memberId: string, changes: MemberUpdate): void {
+export function validateMemberUpdate(actor: Member, target: Member, changes: MemberUpdate): void {
+  const memberId = target.id;
   if (!canManageStaff(actor.role)) throw new Error('Only an Admin can change staff details');
   if (changes.role === undefined && changes.department === undefined)
     throw new Error('Nothing to update');
+  if (target.managedByGoogle)
+    throw new Error(
+      `${target.name}'s role and department are managed in Google Workspace. Change them there.`,
+    );
   if (changes.role !== undefined && !ROLES.includes(changes.role)) throw new Error('Unknown role');
   if (
     changes.department !== undefined &&
@@ -303,10 +341,11 @@ export function updateMember(
   memberId: string,
   changes: MemberUpdate,
 ): { state: CRMState; member: Member } {
-  validateMemberUpdate(who(state, actorId), memberId, changes);
+  const target = state.members.find(m => m.id === memberId);
+  if (!target) throw new Error('Staff member not found');
+  validateMemberUpdate(who(state, actorId), target, changes);
   const next = clone(state);
-  const member = next.members.find(m => m.id === memberId);
-  if (!member) throw new Error('Staff member not found');
+  const member = next.members.find(m => m.id === memberId)!;
   if (changes.role !== undefined) member.role = changes.role;
   if (changes.department !== undefined) member.department = changes.department ?? undefined;
   return { state: next, member };

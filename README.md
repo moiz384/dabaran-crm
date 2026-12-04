@@ -92,7 +92,7 @@ All endpoints are under `/api` and use JSON; errors are `{ "error": "message" }`
 ## Connect Supabase (next milestone)
 
 1. Create a Supabase project and configure Google OAuth on the Auth provider page.
-2. Run the migrations in `backend/supabase/migrations/` **in order** in the Supabase SQL Editor: `0001_crm_core.sql` (tables, roles, permissions), then `0002_profile_avatars.sql` (profile photos: `avatar_url` column, public `avatars` storage bucket where each user may only write their own folder, `set_my_avatar` function), then `0003_staff_departments.sql` (fixed department list; nobody can change their own role from the app). New accounts start with their Google photo when it has one. Admins set each person's role and department in **Settings → Staff**.
+2. Run the migrations in `backend/supabase/migrations/` **in order** in the Supabase SQL Editor: `0001_crm_core.sql` (tables, roles, permissions), then `0002_profile_avatars.sql` (profile photos: `avatar_url` column, public `avatars` storage bucket where each user may only write their own folder, `set_my_avatar` function), then `0003_staff_departments.sql` (fixed department list; nobody can change their own role from the app), then `0004_google_workspace_staff.sql` (only `dabaran.com` and `kinetic-flow.com` Google accounts can sign in; `staff_directory` table for the Google Workspace directory sync; email, job title and employee ID on profiles). New accounts start with their Google photo when it has one. Until the directory sync is running, Admins set each person's role and department in **Settings → Staff**; people the sync manages are edited in Google Admin instead.
 3. Create the first Admin in Supabase Auth, then assign the Admin role from the SQL editor using a **verified Auth user UUID**. New accounts default to Production; nobody can promote themselves via the UI.
 4. Switch both sides to live mode:
 
@@ -111,19 +111,9 @@ API_URL=http://localhost:4000   # where the backend runs
 
 5. Configure the Auth redirect callback (`https://your-host/auth/callback`) and validate role and RLS behavior with real test accounts before deployment.
 
-### Zoho sign-in
+### Who can sign in
 
-Zoho is connected to Supabase as a **custom OIDC provider**, so it uses the same Supabase session, callback and backend checks as Google; no extra server code is involved.
-
-1. In Supabase → Authentication → Sign In / Providers → **Custom Providers** → New provider → _Auto-discovery (OIDC)_:
-   - Identifier: `custom:zoho`
-   - Issuer: `https://accounts.zoho.com` (use your Zoho data centre: `.eu`, `.in`, `.com.au`, …)
-   - Scopes: `openid email profile`
-   - Copy the read-only **Callback URL** the form shows.
-2. In the [Zoho API Console](https://api-console.zoho.com/) create a server-based client with that Callback URL as the redirect URI. Paste its Client ID and Client Secret back into the Supabase form and save.
-3. Set `NEXT_PUBLIC_ZOHO_PROVIDER_ID=custom:zoho` for the frontend and rebuild. Until it is set, the Zoho button says Zoho sign-in is not available yet.
-
-Notes: Zoho returns a verified email, so a person who signs in with Google and with Zoho under the same address is linked to one account (check this with a test account). Users whose Zoho account lives in a **different data centre** from the issuer above may not be able to sign in, because Supabase exchanges the code at the configured issuer only. Keep everyone on one data centre, or test cross-region accounts before rollout.
+Staff sign in with Google, using an account on one of the company's two Google Workspaces: `dabaran.com` (client-facing staff) or `kinetic-flow.com` (internal staff). The list lives in `WORKSPACE_DOMAINS` (`shared/src/domain.ts`) and the `workspace_domains` table, so keep both in step. Every layer refuses other accounts: the database cancels the sign-up, the auth callback and page proxy sign the person out, and the API answers 403. Accounts that are deactivated (suspended in Google, or in no CRM group) are sent back to the sign-in page with a "no access" message.
 
 ## Deploy to Vercel
 
@@ -169,13 +159,12 @@ Outside Vercel, the backend is a normal Node server: `npm run build -w @dabaran/
 
 ## Connected-service status
 
-| Integration           | Included now                                                   | Needs to become live                                                                                          |
-| --------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Google sign-in        | Sign-in UI, Supabase OAuth callback and session/proxy scaffold | Configure Supabase provider, test real accounts                                                               |
-| Zoho sign-in          | Sign-in button wired to a Supabase custom OIDC provider        | Create the provider in Supabase + Zoho API Console, set `NEXT_PUBLIC_ZOHO_PROVIDER_ID`, test real accounts    |
-| `payment.dabaran.com` | Database schema, idempotency business logic, disabled webhook  | Confirm portal API/webhook signing format, verify event authenticity, handle retry/renewal and reconciliation |
-| Gmail/Zoho mail       | Shared inbox UI, mailbox/permission tables                     | OAuth, safe token storage, mail sync, authorized read/reply and manual project matching                       |
-| Fathom                | Integration placeholder only                                   | API credentials, allowed source fields, meeting/project linking                                               |
+| Integration           | Included now                                                     | Needs to become live                                                                                          |
+| --------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Google sign-in        | Live; limited to the dabaran.com and kinetic-flow.com Workspaces | Google Workspace directory sync (roles from CRM Google Groups, title/department from Google profiles)         |
+| `payment.dabaran.com` | Database schema, idempotency business logic, disabled webhook    | Confirm portal API/webhook signing format, verify event authenticity, handle retry/renewal and reconciliation |
+| Gmail                 | Shared inbox UI, mailbox/permission tables                       | OAuth, safe token storage, mail sync, authorized read/reply and manual project matching                       |
+| Fathom                | Integration placeholder only                                     | API credentials, allowed source fields, meeting/project linking                                               |
 
 **Payment endpoint intentionally returns HTTP 501** until the real payment portal's signing/API contract is known. This prevents unverified requests from masquerading as successful payments. The demo does not send email or claim that a payment was received.
 
@@ -239,7 +228,7 @@ dabaran-crm/
 1. Compare the rendered app with the Figma source screen by screen (including responsive layouts) and build the missing Admin screens (People & Roles, Invite, Role Capabilities, Audit Log).
 2. Create the real Supabase project, apply the migration, run role-by-role authorization tests against the API, and replace illustrative sample data.
 3. Build secure payment webhook processing **only after** confirming payment portal specifications.
-4. Connect authorized Google/Zoho shared mailboxes for reading, linking, and sending email.
+4. Connect authorized Gmail mailboxes for reading, linking, and sending email.
 5. Add Fathom sync, realtime notification delivery, deployment, and release hardening.
 
 This is milestone 1, **not a finished, production-ready CRM**.

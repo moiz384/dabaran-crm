@@ -6,6 +6,7 @@
  * supabase/migrations still enforce permissions. The API adds input validation on top.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { HttpError } from '../http/errors';
 import {
   canSelectPM,
   validateClientInput,
@@ -40,6 +41,9 @@ const toMember = (r: Row): Member => ({
   name: r.display_name,
   role: r.role,
   department: r.department || undefined,
+  email: r.email || undefined,
+  jobTitle: r.job_title || undefined,
+  managedByGoogle: r.managed_by_google === true,
   avatarUrl: r.avatar_url ?? null,
 });
 
@@ -162,8 +166,13 @@ export class SupabaseRepository implements CRMRepository {
         .order('created_at', { ascending: false }),
       this.db.from('payments').select('*').order('occurred_at', { ascending: false }),
     ]);
+    const members = (check(profiles) || []).map(toMember);
+    // Inactive = suspended in Google, in no CRM group, or not a company account.
+    if (!members.some(m => m.id === this.actorId)) {
+      throw new HttpError(403, 'Your account does not have access to the CRM. Ask an Admin.');
+    }
     return {
-      members: (check(profiles) || []).map(toMember),
+      members,
       clients: (check(clients) || []).map(toClient),
       projects: (check(projects) || []).map(toProject),
       tasks: (check(tasks) || []).map(toTask),
@@ -278,10 +287,14 @@ export class SupabaseRepository implements CRMRepository {
 
   async updateMember(memberId: string, changes: MemberUpdate): Promise<Member> {
     // Same rules as demo mode for clear messages; RLS + the guard trigger enforce them again.
-    const actor = toMember(
-      check(await this.db.from('profiles').select('*').eq('id', this.actorId).single()) as Row,
-    );
-    validateMemberUpdate(actor, memberId, changes);
+    const people = (check(
+      await this.db.from('profiles').select('*').in('id', [this.actorId, memberId]),
+    ) ?? []) as Row[];
+    const actorRow = people.find(r => r.id === this.actorId);
+    const targetRow = people.find(r => r.id === memberId);
+    if (!actorRow) throw new Error('Your profile was not found');
+    if (!targetRow) throw new Error('Staff member not found');
+    validateMemberUpdate(toMember(actorRow), toMember(targetRow), changes);
 
     const update: Row = {};
     if (changes.role !== undefined) update.role = changes.role;

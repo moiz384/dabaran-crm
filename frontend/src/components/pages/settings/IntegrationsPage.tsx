@@ -4,8 +4,11 @@ import styles from '@/styles/CRM.module.css';
 
 /** Static list for now — none of these services are connected yet (see README). */
 const INTEGRATIONS = [
-  { name: 'Google Workspace', description: 'Client emails, project communications' },
-  { name: 'Zoho Mail', description: 'Authorized shared email threads and sending' },
+  {
+    name: 'Google Workspace · dabaran.com',
+    description: 'Staff directory, client emails and sending',
+  },
+  { name: 'Google Workspace · kinetic-flow.com', description: 'Internal staff directory' },
   { name: 'Fathom', description: 'Meeting notes and summaries' },
   {
     name: 'payment.dabaran.com',

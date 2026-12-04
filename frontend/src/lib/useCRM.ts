@@ -17,6 +17,7 @@ import {
 } from '@dabaran/shared';
 import { ApiError, createApiClient } from './api';
 import { DEMO_MODE } from './config';
+import { createClient } from './supabase/client';
 
 /** Demo persona is remembered per browser (a convenience only — data lives on the server). */
 const PERSONA_KEY = 'dabaran-crm-demo-persona';
@@ -85,6 +86,13 @@ export function useCRM() {
           personaRef.current = DEFAULT_PERSONA;
           storePersona(DEFAULT_PERSONA);
           await refresh().catch(err => setError(errorText(err)));
+        } else if (!DEMO_MODE && e instanceof ApiError && (e.status === 401 || e.status === 403)) {
+          // Expired session, or an account without CRM access: back to sign-in with the reason.
+          await createClient()
+            .auth.signOut()
+            .catch(() => undefined);
+          location.assign(e.status === 403 ? '/login?error=no_access' : '/login');
+          return;
         } else {
           setError(errorText(e));
         }

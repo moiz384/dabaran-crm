@@ -81,7 +81,7 @@ export function ClientDetailPage({
         <Card>
           <h2>Client communications</h2>
           <p className={styles.muted}>
-            Email history appears here after Google or Zoho mailboxes are connected and client
+            Email history appears here after the Google Workspace mailboxes are connected and client
             threads are matched.
           </p>
           <Button onClick={onInbox}>Open shared inbox</Button>

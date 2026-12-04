@@ -47,12 +47,18 @@ export function SettingsPage({
           <DetailList
             items={[
               ['Name', actor.name],
+              ...(actor.email ? [['Email', actor.email] as [string, string]] : []),
+              ...(actor.jobTitle ? [['Job title', actor.jobTitle] as [string, string]] : []),
               ['Role', roleLabel(actor)],
               [
                 'Department',
                 actor.department || (
                   <span className={styles.muted}>
-                    {isAdmin ? 'Not set: choose it under Staff below' : 'Not set yet: ask an Admin'}
+                    {actor.managedByGoogle
+                      ? 'Not set in Google Workspace'
+                      : isAdmin
+                        ? 'Not set: choose it under Staff below'
+                        : 'Not set yet: ask an Admin'}
                   </span>
                 ),
               ],
@@ -106,7 +112,8 @@ function StaffCard({
       <h2>Staff</h2>
       <p className={styles.muted}>
         Set each person&apos;s role and department. New people appear here after their first
-        sign-in, as Production. You can&apos;t change your own role.
+        sign-in, as Production. You can&apos;t change your own role. People marked{' '}
+        <em>Google Workspace</em> are managed in Google Admin instead.
       </p>
       <div className={styles.staffTable} role="table" aria-label="Staff">
         <div className={styles.staffHead} role="row">
@@ -117,21 +124,31 @@ function StaffCard({
         {sorted.map(m => {
           const isSelf = m.id === actorId;
           const busy = savingId === m.id;
+          const fromGoogle = m.managedByGoogle === true;
+          const googleHint = fromGoogle ? 'Managed in Google Workspace' : undefined;
           return (
             <div key={m.id} className={styles.staffRow} role="row">
               <span className={styles.staffPerson} role="cell">
                 <Avatar name={m.name} src={m.avatarUrl} size="sm" />
-                <strong>
-                  {m.name}
-                  {isSelf && <small> (you)</small>}
-                </strong>
+                <span>
+                  <strong>
+                    {m.name}
+                    {isSelf && <small> (you)</small>}
+                  </strong>
+                  {(m.jobTitle || m.email) && (
+                    <small className={styles.staffMeta}>
+                      {[m.jobTitle, m.email].filter(Boolean).join(' · ')}
+                    </small>
+                  )}
+                  {fromGoogle && <small className={styles.staffMeta}>Google Workspace</small>}
+                </span>
               </span>
               <span role="cell">
                 <select
                   aria-label={`Role for ${m.name}`}
                   value={m.role}
-                  disabled={isSelf || busy}
-                  title={isSelf ? "You can't change your own role" : undefined}
+                  disabled={isSelf || busy || fromGoogle}
+                  title={googleHint ?? (isSelf ? "You can't change your own role" : undefined)}
                   onChange={e => void save(m.id, { role: e.target.value as Role })}
                 >
                   {ROLES.map(r => (
@@ -145,7 +162,8 @@ function StaffCard({
                 <select
                   aria-label={`Department for ${m.name}`}
                   value={m.department ?? ''}
-                  disabled={busy}
+                  disabled={busy || fromGoogle}
+                  title={googleHint}
                   onChange={e =>
                     void save(m.id, {
                       department: (e.target.value || null) as StaffDepartment | null,

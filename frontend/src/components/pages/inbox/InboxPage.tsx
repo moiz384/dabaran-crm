@@ -10,7 +10,7 @@ const FOLDER_LIMIT = 7;
 
 /**
  * Shared inbox shell (Figma W24–W26).
- * Placeholder until Gmail / Zoho OAuth and mail sync are built — see README "Connected-service status".
+ * Placeholder until the Gmail connection and mail sync are built — see README "Connected-service status".
  */
 export function InboxPage({ state }: { state: CRMState }) {
   const [folder, setFolder] = useState('all');
@@ -50,7 +50,7 @@ export function InboxPage({ state }: { state: CRMState }) {
           <div className={styles.mailEmpty}>
             <Mail size={27} />
             <strong>No connected mailboxes</strong>
-            <p>Connect Google Workspace or Zoho Mail before messages can be fetched or sent.</p>
+            <p>Connect the Google Workspace mailboxes before messages can be fetched or sent.</p>
           </div>
         </Card>
 

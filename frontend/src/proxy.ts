@@ -5,6 +5,7 @@
  */
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import { isCompanyEmail } from '@dabaran/shared';
 import { DEMO_MODE } from '@/lib/config';
 export async function proxy(request: NextRequest) {
   if (DEMO_MODE) return NextResponse.next({ request });
@@ -31,12 +32,18 @@ export async function proxy(request: NextRequest) {
   );
   await client.auth.getClaims();
   const { data } = await client.auth.getUser();
-  if (
-    !data.user &&
-    !request.nextUrl.pathname.startsWith('/login') &&
-    !request.nextUrl.pathname.startsWith('/auth/')
-  )
-    return NextResponse.redirect(new URL('/login', request.url));
+  const path = request.nextUrl.pathname;
+  if (path.startsWith('/login') || path.startsWith('/auth/')) return response;
+  if (!data.user) return NextResponse.redirect(new URL('/login', request.url));
+  // A session from before sign-in was limited to company accounts: end it.
+  if (!isCompanyEmail(data.user.email)) {
+    await client.auth.signOut();
+    const redirect = NextResponse.redirect(
+      new URL('/login?error=account_not_allowed', request.url),
+    );
+    response.cookies.getAll().forEach(c => redirect.cookies.set(c));
+    return redirect;
+  }
   return response;
 }
 export const config = {

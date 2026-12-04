@@ -5,7 +5,7 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
-import type { Server } from 'node:http';
+import { createServer, type Server } from 'node:http';
 import {
   AVATAR_MAX_BYTES,
   DEMO_USER_HEADER,
@@ -286,6 +286,30 @@ describe('live mode API', () => {
       assert.deepEqual(await res.json(), { error: 'Sign in is required' });
     } finally {
       server.close();
+    }
+  });
+
+  test('refuses accounts outside the company Google Workspaces', async () => {
+    // Stand-in for Supabase Auth: every token belongs to a personal Gmail account.
+    const fakeAuth = createServer((_req, res) => {
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ id: 'u1', aud: 'authenticated', email: 'someone@gmail.com' }));
+    });
+    await new Promise<void>(resolve => fakeAuth.listen(0, '127.0.0.1', resolve));
+    const authUrl = `http://127.0.0.1:${(fakeAuth.address() as AddressInfo).port}`;
+    const { server, url } = await startServer({
+      ...LIVE_UNCONFIGURED,
+      supabaseUrl: authUrl,
+      supabasePublishableKey: 'x',
+    });
+    try {
+      const res = await fetch(url + '/api/workspace', { headers: { Authorization: 'Bearer t' } });
+      assert.equal(res.status, 403);
+      const body = (await res.json()) as { error: string };
+      assert.match(body.error, /dabaran\.com or kinetic-flow\.com/);
+    } finally {
+      server.close();
+      fakeAuth.close();
     }
   });
 });
