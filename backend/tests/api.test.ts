@@ -10,10 +10,12 @@ import {
   AVATAR_MAX_BYTES,
   DEMO_USER_HEADER,
   type AssignPMResponse,
+  type AuditResponse,
   type AvatarResponse,
   type CreateProjectResponse,
   type CreateTaskResponse,
   type ErrorResponse,
+  type PeopleResponse,
   type UpdateMemberResponse,
   type WorkspaceResponse,
 } from '@dabaran/shared';
@@ -219,6 +221,30 @@ describe('demo mode API', () => {
     });
     assert.equal(badDept.status, 400);
     assert.match(badDept.body.error, /department/);
+  });
+
+  test('People & Roles and the audit log are Admin-only; changes are recorded', async () => {
+    await call('POST', '/api/demo/reset');
+    const people = await call<PeopleResponse>('GET', '/api/admin/people', 'admin-1');
+    assert.equal(people.status, 200);
+    assert.ok(people.body.people.length > 0);
+    assert.ok(people.body.people.every(p => p.status === 'active'));
+
+    for (const path of ['/api/admin/people', '/api/admin/audit']) {
+      const denied = await call<ErrorResponse>('GET', path, 'senior-1');
+      assert.equal(denied.status, 403, path);
+      assert.match(denied.body.error, /Only Admins/);
+    }
+
+    await call('PATCH', '/api/members/prod-2', 'admin-1', { role: 'pm' });
+    const audit = await call<AuditResponse>('GET', '/api/admin/audit', 'admin-1');
+    assert.equal(audit.status, 200);
+    const [latest] = audit.body.entries;
+    assert.equal(latest.action, 'role_changed');
+    assert.equal(latest.actorName, 'Alex Smith');
+    assert.equal(latest.target, 'Taylor Cole');
+    assert.equal(latest.detail, 'Production → Project Manager');
+    await call('POST', '/api/demo/reset');
   });
 
   describe('profile photo', () => {

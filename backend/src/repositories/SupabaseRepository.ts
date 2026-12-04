@@ -8,6 +8,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { HttpError } from '../http/errors';
 import {
+  canManageStaff,
   canSelectPM,
   validateClientInput,
   validateMemberUpdate,
@@ -15,6 +16,7 @@ import {
   validateTaskInput,
   type Activity,
   type AssignPMResponse,
+  type AuditEntry,
   type AvatarContentType,
   type Client,
   type ClientInput,
@@ -26,6 +28,7 @@ import {
   type Project,
   type ProjectInput,
   type Role,
+  type StaffRecord,
   type Task,
   type TaskInput,
   type TaskStatus,
@@ -304,6 +307,69 @@ export class SupabaseRepository implements CRMRepository {
     ) as Row[];
     if (!rows?.length) throw new Error('Staff member not found');
     return toMember(rows[0]);
+  }
+
+  async listPeople(): Promise<StaffRecord[]> {
+    await this.requireAdmin();
+    const [profiles, directory] = await Promise.all([
+      this.db.from('profiles').select('*').order('display_name'),
+      this.db.from('staff_directory').select('*'),
+    ]);
+    const people: StaffRecord[] = ((check(profiles) ?? []) as Row[]).map(r => ({
+      id: r.id,
+      name: r.display_name || r.email || 'Unknown',
+      email: r.email ?? null,
+      role: r.role,
+      department: r.department ?? null,
+      jobTitle: r.job_title ?? null,
+      avatarUrl: r.avatar_url ?? null,
+      status: r.is_active ? 'active' : 'deactivated',
+      managedByGoogle: r.managed_by_google === true,
+    }));
+    // In Google's directory but never signed in to the CRM.
+    const known = new Set(people.map(p => p.email));
+    for (const d of (check(directory) ?? []) as Row[]) {
+      if (known.has(d.email)) continue;
+      people.push({
+        id: `directory:${d.email}`,
+        name: d.full_name || d.email,
+        email: d.email,
+        role: d.crm_role ?? null,
+        department: d.department ?? null,
+        jobTitle: d.job_title ?? null,
+        avatarUrl: null,
+        status: d.suspended || !d.crm_role ? 'deactivated' : 'not_signed_in',
+        managedByGoogle: true,
+      });
+    }
+    return people;
+  }
+
+  async listAudit(): Promise<AuditEntry[]> {
+    await this.requireAdmin();
+    const rows = check(
+      await this.db
+        .from('audit_log')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(500),
+    ) as Row[];
+    return (rows ?? []).map(r => ({
+      id: r.id,
+      at: r.created_at,
+      action: r.action,
+      actorId: r.actor_id ?? null,
+      actorName: r.actor_name,
+      target: r.target,
+      detail: r.detail ?? '',
+    }));
+  }
+
+  /** Clear 403 for non-Admins; the database's row policies return nothing to them anyway. */
+  private async requireAdmin() {
+    if (!canManageStaff(await this.actorRole())) {
+      throw new HttpError(403, 'Only Admins can see staff management and the audit log');
+    }
   }
 
   /**

@@ -11,6 +11,7 @@ import type { AppConfig } from './config';
 import { authenticate } from './http/auth';
 import { errorHandler, notFound } from './http/errors';
 import { createDemoStore } from './repositories/DemoRepository';
+import { adminRoutes } from './routes/admin';
 import { clientRoutes } from './routes/clients';
 import { paymentPortalRoutes } from './routes/paymentPortal';
 import { memberRoutes } from './routes/members';
@@ -43,6 +44,7 @@ export function createApp(config: AppConfig) {
     clientRoutes,
     memberRoutes,
     profileRoutes,
+    adminRoutes,
   );
 
   if (demoStore) {

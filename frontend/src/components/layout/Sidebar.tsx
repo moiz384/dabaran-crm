@@ -1,7 +1,15 @@
 import type { ComponentType, ReactNode } from 'react';
 import Image from 'next/image';
-import { ChevronLeft, ChevronRight, PlugZap, Settings2, UserRoundPlus } from 'lucide-react';
-import { canAssignPendingPM, type Member } from '@dabaran/shared';
+import {
+  ChevronLeft,
+  ChevronRight,
+  PlugZap,
+  ScrollText,
+  Settings2,
+  ShieldCheck,
+  UserCog,
+} from 'lucide-react';
+import { canAssignPendingPM, canManageStaff, type Member } from '@dabaran/shared';
 import { roleLabel } from '@/lib/selectors';
 import { Avatar } from '@/components/ui';
 import { MAIN_NAV, type Page } from '@/components/app/navigation';
@@ -82,8 +90,10 @@ export function Sidebar({ actor, page, collapsed, onToggleCollapsed, onNavigate 
         ADMINISTRATION
       </span>
       <nav className={styles.navList} aria-label="Administration">
-        {canAssignPendingPM(actor.role) && link('assignments', 'PM Assignments', UserRoundPlus)}
-        {actor.role === 'admin' && link('integrations', 'Integrations', PlugZap)}
+        {canManageStaff(actor.role) && link('people', 'People & Roles', UserCog)}
+        {canAssignPendingPM(actor.role) && link('assignments', 'Project Assignments', ShieldCheck)}
+        {canManageStaff(actor.role) && link('integrations', 'Integrations', PlugZap)}
+        {canManageStaff(actor.role) && link('audit', 'Audit Log', ScrollText)}
         {link('settings', 'Settings', Settings2)}
       </nav>
 

@@ -7,6 +7,7 @@
 import {
   DEMO_USER_HEADER,
   type AssignPMResponse,
+  type AuditResponse,
   type AvatarResponse,
   type ClientInput,
   type CreateClientResponse,
@@ -15,6 +16,7 @@ import {
   type ErrorResponse,
   type MemberUpdate,
   type OkResponse,
+  type PeopleResponse,
   type ProjectInput,
   type TaskActivityRequest,
   type TaskInput,
@@ -104,6 +106,12 @@ export function createApiClient(getDemoPersona: () => string) {
     uploadAvatar: (photo: Blob) => request<AvatarResponse>('PUT', '/me/avatar', photo),
 
     removeAvatar: () => request<AvatarResponse>('DELETE', '/me/avatar'),
+
+    /** Admin only: everyone, including deactivated and not-yet-signed-in people. */
+    listPeople: () => request<PeopleResponse>('GET', '/admin/people'),
+
+    /** Admin only: the newest sensitive changes first. */
+    listAudit: () => request<AuditResponse>('GET', '/admin/audit'),
 
     resetDemo: () => request<OkResponse>('POST', '/demo/reset'),
   };

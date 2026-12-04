@@ -1,35 +1,25 @@
 import { useRef, useState, type ChangeEvent } from 'react';
-import {
-  canManageStaff,
-  ROLE_LABEL,
-  ROLES,
-  STAFF_DEPARTMENTS,
-  type CRMState,
-  type Member,
-  type MemberUpdate,
-  type Role,
-  type StaffDepartment,
-} from '@dabaran/shared';
+import { canManageStaff, type Member } from '@dabaran/shared';
 import { prepareAvatar } from '@/lib/avatarImage';
 import { roleLabel } from '@/lib/selectors';
 import { Avatar, Button, Card, DetailList, PageHeading } from '@/components/ui';
 import styles from '@/styles/CRM.module.css';
 
-/** Profile (with photo) and role summary. Admins also manage every staff member's role and department. */
+/** Your profile (with photo) and a summary of roles. Staff are managed in People & Roles. */
 export function SettingsPage({
-  state,
   actor,
   onUploadAvatar,
   onRemoveAvatar,
-  onUpdateMember,
   onError,
+  onViewRoles,
+  onManageStaff,
 }: {
-  state: CRMState;
   actor: Member;
   onUploadAvatar: (photo: Blob) => Promise<unknown>;
   onRemoveAvatar: () => Promise<unknown>;
-  onUpdateMember: (memberId: string, changes: MemberUpdate) => Promise<unknown>;
   onError: (message: string) => void;
+  onViewRoles: () => void;
+  onManageStaff: () => void;
 }) {
   const isAdmin = canManageStaff(actor.role);
   return (
@@ -57,7 +47,7 @@ export function SettingsPage({
                     {actor.managedByGoogle
                       ? 'Not set in Google Workspace'
                       : isAdmin
-                        ? 'Not set: choose it under Staff below'
+                        ? 'Not set: set it in People & Roles'
                         : 'Not set yet: ask an Admin'}
                   </span>
                 ),
@@ -73,116 +63,15 @@ export function SettingsPage({
             All four roles can create projects and tasks. Production-created projects require a
             Senior PM to assign the Project Manager. Admin manages staff and integrations.
           </p>
+          <div className={styles.headingActions}>
+            <Button secondary onClick={onViewRoles}>
+              View role capabilities
+            </Button>
+            {isAdmin && <Button onClick={onManageStaff}>Manage staff</Button>}
+          </div>
         </Card>
       </div>
-
-      {isAdmin && (
-        <div className={styles.staffSection}>
-          <StaffCard members={state.members} actorId={actor.id} onUpdateMember={onUpdateMember} />
-        </div>
-      )}
     </>
-  );
-}
-
-/** Admin-only list of everyone with their role and department. Changes save immediately. */
-function StaffCard({
-  members,
-  actorId,
-  onUpdateMember,
-}: {
-  members: Member[];
-  actorId: string;
-  onUpdateMember: (memberId: string, changes: MemberUpdate) => Promise<unknown>;
-}) {
-  const [savingId, setSavingId] = useState<string | null>(null);
-  const sorted = [...members].sort((a, b) => a.name.localeCompare(b.name));
-
-  async function save(memberId: string, changes: MemberUpdate) {
-    setSavingId(memberId);
-    try {
-      await onUpdateMember(memberId, changes);
-    } finally {
-      setSavingId(null);
-    }
-  }
-
-  return (
-    <Card>
-      <h2>Staff</h2>
-      <p className={styles.muted}>
-        Set each person&apos;s role and department. New people appear here after their first
-        sign-in, as Production. You can&apos;t change your own role. People marked{' '}
-        <em>Google Workspace</em> are managed in Google Admin instead.
-      </p>
-      <div className={styles.staffTable} role="table" aria-label="Staff">
-        <div className={styles.staffHead} role="row">
-          <span role="columnheader">Person</span>
-          <span role="columnheader">Role</span>
-          <span role="columnheader">Department</span>
-        </div>
-        {sorted.map(m => {
-          const isSelf = m.id === actorId;
-          const busy = savingId === m.id;
-          const fromGoogle = m.managedByGoogle === true;
-          const googleHint = fromGoogle ? 'Managed in Google Workspace' : undefined;
-          return (
-            <div key={m.id} className={styles.staffRow} role="row">
-              <span className={styles.staffPerson} role="cell">
-                <Avatar name={m.name} src={m.avatarUrl} size="sm" />
-                <span>
-                  <strong>
-                    {m.name}
-                    {isSelf && <small> (you)</small>}
-                  </strong>
-                  {(m.jobTitle || m.email) && (
-                    <small className={styles.staffMeta}>
-                      {[m.jobTitle, m.email].filter(Boolean).join(' · ')}
-                    </small>
-                  )}
-                  {fromGoogle && <small className={styles.staffMeta}>Google Workspace</small>}
-                </span>
-              </span>
-              <span role="cell">
-                <select
-                  aria-label={`Role for ${m.name}`}
-                  value={m.role}
-                  disabled={isSelf || busy || fromGoogle}
-                  title={googleHint ?? (isSelf ? "You can't change your own role" : undefined)}
-                  onChange={e => void save(m.id, { role: e.target.value as Role })}
-                >
-                  {ROLES.map(r => (
-                    <option key={r} value={r}>
-                      {ROLE_LABEL[r]}
-                    </option>
-                  ))}
-                </select>
-              </span>
-              <span role="cell">
-                <select
-                  aria-label={`Department for ${m.name}`}
-                  value={m.department ?? ''}
-                  disabled={busy || fromGoogle}
-                  title={googleHint}
-                  onChange={e =>
-                    void save(m.id, {
-                      department: (e.target.value || null) as StaffDepartment | null,
-                    })
-                  }
-                >
-                  <option value="">Not set</option>
-                  {STAFF_DEPARTMENTS.map(d => (
-                    <option key={d} value={d}>
-                      {d}
-                    </option>
-                  ))}
-                </select>
-              </span>
-            </div>
-          );
-        })}
-      </div>
-    </Card>
   );
 }
 

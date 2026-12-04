@@ -14,6 +14,8 @@
  * | POST   | /api/clients                           | ClientInput          | CreateClientResponse   |
  * | POST   | /api/notifications/read-all            | –                    | OkResponse             |
  * | PATCH  | /api/members/:memberId     (Admin)     | MemberUpdate         | UpdateMemberResponse   |
+ * | GET    | /api/admin/people          (Admin)     | –                    | PeopleResponse         |
+ * | GET    | /api/admin/audit           (Admin)     | –                    | AuditResponse          |
  * | PUT    | /api/me/avatar                         | image bytes (*)      | AvatarResponse         |
  * | DELETE | /api/me/avatar                         | –                    | AvatarResponse         |
  * | POST   | /api/demo/reset            (demo only) | –                    | OkResponse             |
@@ -26,7 +28,16 @@
  *   live mode → `Authorization: Bearer <Supabase access token>`
  *   demo mode → `X-Demo-User: <member id>` (ignored outside demo mode)
  */
-import type { Client, CRMState, Member, Project, Task, TaskStatus } from './domain';
+import type {
+  AuditEntry,
+  Client,
+  CRMState,
+  Member,
+  Project,
+  StaffRecord,
+  Task,
+  TaskStatus,
+} from './domain';
 
 export const DEMO_USER_HEADER = 'X-Demo-User';
 
@@ -53,6 +64,16 @@ export interface CreateTaskResponse {
 
 export interface CreateClientResponse {
   client: Client;
+}
+
+/** Everyone the Admin manages: CRM profiles plus Google directory entries not signed in yet. */
+export interface PeopleResponse {
+  people: StaffRecord[];
+}
+
+/** Newest first. */
+export interface AuditResponse {
+  entries: AuditEntry[];
 }
 
 export interface UpdateMemberResponse {

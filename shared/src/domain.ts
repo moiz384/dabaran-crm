@@ -214,6 +214,81 @@ export const emailDomain = (email: string | null | undefined) => {
 /** True for an account on one of the company's Google Workspace domains. */
 export const isCompanyEmail = (email: string | null | undefined) =>
   WORKSPACE_DOMAINS.some(w => w.domain === emailDomain(email));
+/**
+ * What each role may do (Figma A04 "Role capabilities"). Built from the same rule functions the
+ * app and API enforce, so the page can't drift from the real permissions.
+ */
+export const ROLE_CAPABILITIES: { label: string; allowed: (role: Role) => boolean }[] = [
+  { label: 'View all projects & budgets', allowed: () => true },
+  { label: 'Create projects', allowed: canCreateProject },
+  { label: 'Select PM during project creation', allowed: canSelectPM },
+  { label: 'Assign PM to unowned project', allowed: canAssignPendingPM },
+  { label: 'Create and assign tasks', allowed: canCreateTask },
+  { label: 'Update own task progress', allowed: () => true },
+  { label: 'Change project status', allowed: canChangeProjectStatus },
+  { label: 'Manage staff, integrations & audit log', allowed: canManageStaff },
+];
+
+/**
+ * A person on the People & Roles page.
+ * `active`         signed in, has CRM access
+ * `deactivated`    suspended in Google, in no CRM group, or switched off
+ * `not_signed_in`  in the Google directory but hasn't signed in to the CRM yet
+ */
+export type StaffStatus = 'active' | 'deactivated' | 'not_signed_in';
+export const STAFF_STATUS_LABEL: Record<StaffStatus, string> = {
+  active: 'Active',
+  deactivated: 'Deactivated',
+  not_signed_in: 'Not signed in yet',
+};
+export interface StaffRecord {
+  /** Profile id, or `directory:<email>` for someone who hasn't signed in yet. */
+  id: string;
+  name: string;
+  email: string | null;
+  /** null = in no CRM Google Group. */
+  role: Role | null;
+  department: string | null;
+  jobTitle: string | null;
+  avatarUrl: string | null;
+  status: StaffStatus;
+  managedByGoogle: boolean;
+}
+
+/** Sensitive changes recorded in the audit log (Figma A11). */
+export type AuditAction =
+  | 'role_changed'
+  | 'department_changed'
+  | 'access_removed'
+  | 'access_restored'
+  | 'pm_assigned'
+  | 'pm_reassigned'
+  | 'project_created'
+  | 'payment_recorded';
+export const AUDIT_ACTION_LABEL: Record<AuditAction, string> = {
+  role_changed: 'Staff role changed',
+  department_changed: 'Department changed',
+  access_removed: 'CRM access removed',
+  access_restored: 'CRM access restored',
+  pm_assigned: 'Project manager assigned',
+  pm_reassigned: 'Project manager reassigned',
+  project_created: 'Project created',
+  payment_recorded: 'Payment recorded',
+};
+export const AUDIT_ACTIONS = Object.keys(AUDIT_ACTION_LABEL) as AuditAction[];
+export interface AuditEntry {
+  id: string;
+  at: string;
+  action: AuditAction;
+  /** null = a system change, e.g. the Google Workspace directory sync. */
+  actorId: string | null;
+  actorName: string;
+  /** What changed, as it was named at the time, e.g. "Northstar · Website". */
+  target: string;
+  /** Extra detail, e.g. "Production → Project Manager". */
+  detail: string;
+}
+
 /** "dabaran.com or kinetic-flow.com", for messages. */
 export const COMPANY_DOMAINS_TEXT = WORKSPACE_DOMAINS.map(w => w.domain).join(' or ');
 export const normalized = (s: string) =>

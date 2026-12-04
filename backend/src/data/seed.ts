@@ -1,5 +1,5 @@
 /** Illustrative demo data for DEMO_MODE. Names, companies and budgets are fictional. */
-import type { CRMState, Member, Project, Task } from '@dabaran/shared';
+import type { AuditEntry, CRMState, Member, Project, Task } from '@dabaran/shared';
 const members: Member[] = [
   {
     id: 'admin-1',
@@ -348,4 +348,59 @@ export function seedCRM(): CRMState {
     ],
     payments: [],
   };
+}
+
+/** Illustrative audit history for demo mode (newest first). Live mode records real changes. */
+export function seedAudit(): AuditEntry[] {
+  const entry = (
+    id: string,
+    at: string,
+    action: AuditEntry['action'],
+    actorId: string | null,
+    target: string,
+    detail: string,
+  ): AuditEntry => ({
+    id,
+    at,
+    action,
+    actorId,
+    actorName: members.find(m => m.id === actorId)?.name ?? 'Google Workspace sync / system',
+    target,
+    detail,
+  });
+  return [
+    entry(
+      'audit-5',
+      '2026-11-05T10:45:00Z',
+      'pm_assigned',
+      'senior-1',
+      'Paramount Limo · Google Ads',
+      'Luis Hall',
+    ),
+    entry(
+      'audit-4',
+      '2026-11-04T09:15:00Z',
+      'role_changed',
+      'admin-1',
+      'Ayra Khan',
+      'Production → Project Manager',
+    ),
+    entry(
+      'audit-3',
+      '2026-11-03T16:35:00Z',
+      'project_created',
+      'pm-1',
+      'Northstar · Website redesign',
+      'PM: Ayra Khan',
+    ),
+    entry(
+      'audit-2',
+      '2026-11-02T13:10:00Z',
+      'department_changed',
+      'admin-1',
+      'Taylor Cole',
+      'Not set → Email Marketing',
+    ),
+    entry('audit-1', '2026-11-01T11:22:00Z', 'access_restored', null, 'Erika Moore', ''),
+  ];
 }

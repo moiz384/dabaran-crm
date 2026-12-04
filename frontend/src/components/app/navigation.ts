@@ -10,7 +10,10 @@ export type Page =
   | 'notifications'
   | 'assignments'
   | 'settings'
-  | 'integrations';
+  | 'integrations'
+  | 'people'
+  | 'roles'
+  | 'audit';
 
 /** Which modal (if any) is open on top of the current page. */
 export type ModalType = 'project' | 'task' | 'client' | 'assign' | null;

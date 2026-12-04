@@ -11,6 +11,7 @@
  * Page bodies live in src/components/pages/, modals in src/components/forms/.
  */
 import { useState } from 'react';
+import { canManageStaff } from '@dabaran/shared';
 import { useCRM } from '@/lib/useCRM';
 import {
   activeNoticesFor,
@@ -41,6 +42,9 @@ import { ProjectDetailPage } from './pages/projects/ProjectDetailPage';
 import { ProjectsPage } from './pages/projects/ProjectsPage';
 import { IntegrationsPage } from './pages/settings/IntegrationsPage';
 import { SettingsPage } from './pages/settings/SettingsPage';
+import { AuditLogPage } from './pages/admin/AuditLogPage';
+import { PeoplePage } from './pages/admin/PeoplePage';
+import { RolesPage } from './pages/admin/RolesPage';
 import { TaskDetailPage } from './pages/tasks/TaskDetailPage';
 import { TasksPage } from './pages/tasks/TasksPage';
 
@@ -170,14 +174,32 @@ export default function CRMApp() {
       case 'settings':
         return (
           <SettingsPage
-            state={state}
             actor={actor}
             onUploadAvatar={store.uploadAvatarAction}
             onRemoveAvatar={store.removeAvatarAction}
-            onUpdateMember={store.updateMemberAction}
             onError={store.setError}
+            onViewRoles={() => nav.goto('roles')}
+            onManageStaff={() => nav.goto('people')}
           />
         );
+
+      case 'people':
+        return canManageStaff(actor.role) ? (
+          <PeoplePage
+            actorId={actor.id}
+            loadPeople={store.loadPeople}
+            onUpdateMember={store.updateMemberAction}
+            onViewPermissions={() => nav.goto('roles')}
+          />
+        ) : null;
+
+      case 'roles':
+        return (
+          <RolesPage onBack={canManageStaff(actor.role) ? () => nav.goto('people') : undefined} />
+        );
+
+      case 'audit':
+        return canManageStaff(actor.role) ? <AuditLogPage loadAudit={store.loadAudit} /> : null;
     }
   }
 

@@ -10,6 +10,11 @@ const TONE_BY_LABEL: Record<string, 'Red' | 'Amber' | 'Green' | 'Purple'> = {
   'On hold': 'Amber',
   Completed: 'Green',
   'In progress': 'Purple',
+  // Staff (People & Roles)
+  Active: 'Green',
+  Deactivated: 'Red',
+  'Not signed in yet': 'Amber',
+  Admin: 'Purple',
 };
 
 const toneClass = (label: string) => styles['pill' + (TONE_BY_LABEL[label] ?? 'Grey')];

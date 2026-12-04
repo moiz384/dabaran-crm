@@ -1,5 +1,6 @@
 import type {
   AssignPMResponse,
+  AuditEntry,
   AvatarContentType,
   Client,
   ClientInput,
@@ -8,6 +9,7 @@ import type {
   MemberUpdate,
   Project,
   ProjectInput,
+  StaffRecord,
   Task,
   TaskInput,
   TaskStatus,
@@ -40,6 +42,10 @@ export interface CRMRepository {
 
   /** Admin only: change a staff member's role and/or department. */
   updateMember(memberId: string, changes: MemberUpdate): Promise<Member>;
+  /** Admin only: everyone, including deactivated people and directory entries not signed in yet. */
+  listPeople(): Promise<StaffRecord[]>;
+  /** Admin only: newest sensitive changes first. */
+  listAudit(): Promise<AuditEntry[]>;
 
   /** Store the member's profile photo (already validated) and return its public URL. */
   setAvatar(image: Buffer, contentType: AvatarContentType): Promise<string>;

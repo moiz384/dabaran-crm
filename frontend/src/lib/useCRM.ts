@@ -169,6 +169,24 @@ export function useCRM() {
         'Client added',
       ),
 
+    /** Admin pages load their own data; errors go to the banner. Nothing is cached. */
+    loadPeople: () =>
+      api.listPeople().then(
+        r => r.people,
+        e => {
+          setError(errorText(e));
+          return null;
+        },
+      ),
+    loadAudit: () =>
+      api.listAudit().then(
+        r => r.entries,
+        e => {
+          setError(errorText(e));
+          return null;
+        },
+      ),
+
     resetDemo: () => {
       if (DEMO_MODE) void run(() => api.resetDemo(), 'Illustrative demo data restored');
     },

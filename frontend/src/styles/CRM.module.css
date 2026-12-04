@@ -1437,38 +1437,7 @@
   margin-top: 12px;
 }
 
-/* Settings → Staff (Admin): person · role · department, one row each. */
-.staffSection {
-  margin-top: 18px; /* same gap as between the cards above */
-}
-
-.staffTable {
-  margin-top: 16px;
-}
-
-.staffHead,
-.staffRow {
-  display: grid;
-  grid-template-columns: minmax(180px, 1.4fr) minmax(150px, 1fr) minmax(170px, 1fr);
-  gap: 14px;
-  align-items: center;
-}
-
-.staffHead {
-  padding: 0 0 9px;
-  border-bottom: 1px solid #edf0f5;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: #8a97aa;
-}
-
-.staffRow {
-  padding: 10px 0;
-  border-bottom: 1px solid #edf0f5;
-}
-
+/* Staff member cell: photo, name, title/email (People & Roles). */
 .staffPerson {
   display: flex;
   align-items: center;
@@ -1500,44 +1469,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.staffRow select {
-  width: 100%;
-  min-height: 38px;
-  padding: 0 10px;
-  border: 1px solid #dfe5ee;
-  border-radius: 8px;
-  background: #fff;
-  color: #29384e;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.staffRow select:focus-visible {
-  outline: 0;
-  border-color: #9f94ed;
-  box-shadow: 0 0 0 3px #e8e4ff;
-}
-
-.staffRow select:disabled {
-  background: #f2f4f7;
-  color: #8c98a9;
-}
-
-@media (max-width: 700px) {
-  .staffHead {
-    display: none;
-  }
-
-  .staffRow {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .staffPerson {
-    grid-column: 1 / -1;
-  }
 }
 
 /* ─── Header popovers · bell & account menu ─────────────────────────────────── */
@@ -2321,4 +2252,167 @@
 
 .inboxThread {
   min-width: 0;
+}
+
+/* ── Admin: People & Roles, Role capabilities, Audit log ─────────────────── */
+.headingActions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.peopleStats {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  padding: 0 !important;
+  margin-bottom: 18px;
+}
+
+.peopleStats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 18px 22px;
+}
+
+.peopleStats > div + div {
+  border-left: 1px solid #edf0f5;
+}
+
+.peopleStats strong {
+  font-size: 26px;
+  font-weight: 700;
+  color: #17233b;
+  font-family: 'Plus Jakarta Sans', Manrope, sans-serif;
+}
+
+.peopleStats span {
+  font-size: 12px;
+  color: #74819a;
+}
+
+.textLink {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: #6655e8;
+  cursor: pointer;
+}
+
+.textLink:hover {
+  text-decoration: underline;
+}
+
+.tableNote {
+  margin: 0;
+  padding: 14px 20px;
+  font-size: 11px;
+  color: #8c98a9;
+}
+
+.manageBody {
+  padding: 22px 28px 24px;
+}
+
+.manageBody > .muted {
+  margin: 0 0 16px;
+}
+
+.noteBox {
+  margin: 0 0 18px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #f4f2ff;
+  color: #4d45a8;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.steps {
+  margin: 0 0 18px;
+  padding-left: 20px;
+  display: grid;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #34425a;
+}
+
+.steps code {
+  font-size: 12px;
+  background: #f3f5f8;
+  padding: 1px 5px;
+  border-radius: 5px;
+}
+
+.capabilityTable td:not(:first-child),
+.capabilityTable th:not(:first-child) {
+  text-align: center;
+  width: 130px;
+}
+
+.capYes,
+.capNo {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+}
+
+.capYes {
+  background: #e8f7f0;
+  color: #178165;
+}
+
+.capNo {
+  background: #f3f5f8;
+  color: #9aa5b6;
+}
+
+.calloutCard {
+  margin-bottom: 18px;
+  padding: 18px 20px;
+  border-radius: 14px;
+  background: #f4f2ff;
+}
+
+.calloutCard h2 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  color: #5b4fd6;
+}
+
+.calloutCard p {
+  margin: 0;
+  font-size: 12px;
+  color: #6b7591;
+}
+
+@media (max-width: 900px) {
+  .peopleStats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .peopleStats > div + div {
+    border-left: 0;
+  }
+
+  .peopleStats > div {
+    border-top: 1px solid #edf0f5;
+  }
+}
+
+/* Inside tables: keep links purple and "(you)" on the name's line. */
+.table .textLink {
+  color: #6655e8;
+  font-size: 11px;
+}
+
+.table td strong small {
+  display: inline;
+  margin: 0 0 0 3px;
 }

@@ -1,0 +1,356 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Plus, Search } from 'lucide-react';
+import {
+  COMPANY_DOMAINS_TEXT,
+  ROLE_LABEL,
+  ROLES,
+  STAFF_DEPARTMENTS,
+  STAFF_STATUS_LABEL,
+  WORKSPACE_DOMAINS,
+  type MemberUpdate,
+  type Role,
+  type StaffDepartment,
+  type StaffRecord,
+  type StaffStatus,
+} from '@dabaran/shared';
+import { Avatar, Button, Card, EmptyState, Modal, PageHeading, Pill } from '@/components/ui';
+import styles from '@/styles/CRM.module.css';
+
+/** The Google Groups that decide CRM roles once the directory sync runs. */
+const ROLE_GROUPS: Record<Role, string> = {
+  admin: 'crm-admins',
+  senior_pm: 'crm-senior-pms',
+  pm: 'crm-pms',
+  production: 'crm-production',
+};
+
+const roleText = (role: Role | null) => (role ? ROLE_LABEL[role] : 'No CRM role');
+
+/** Admin staff directory (Figma A03 "People & Roles"). */
+export function PeoplePage({
+  actorId,
+  loadPeople,
+  onUpdateMember,
+  onViewPermissions,
+}: {
+  actorId: string;
+  loadPeople: () => Promise<StaffRecord[] | null>;
+  onUpdateMember: (memberId: string, changes: MemberUpdate) => Promise<unknown>;
+  onViewPermissions: () => void;
+}) {
+  const [people, setPeople] = useState<StaffRecord[] | null>(null);
+  const [query, setQuery] = useState('');
+  const [role, setRole] = useState('all');
+  const [status, setStatus] = useState('all');
+  const [department, setDepartment] = useState('all');
+  const [managing, setManaging] = useState<StaffRecord | null>(null);
+  const [adding, setAdding] = useState(false);
+
+  const reload = useCallback(async () => setPeople(await loadPeople()), [loadPeople]);
+  useEffect(() => {
+    void reload();
+    // Load once when the page opens; Manage → Save reloads explicitly.
+  }, []);
+
+  const rows = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return (people ?? [])
+      .filter(p => !q || [p.name, p.email, p.jobTitle].some(v => v?.toLowerCase().includes(q)))
+      .filter(p => role === 'all' || (p.role ?? 'none') === role)
+      .filter(p => status === 'all' || p.status === status)
+      .filter(p => department === 'all' || (p.department ?? 'none') === department)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [people, query, role, status, department]);
+
+  const active = (people ?? []).filter(p => p.status === 'active');
+  const counts = [
+    { label: 'Total staff', value: (people ?? []).length },
+    ...ROLES.map(r => ({ label: ROLE_LABEL[r], value: active.filter(p => p.role === r).length })),
+  ];
+
+  return (
+    <>
+      <PageHeading
+        title="People & Roles"
+        sub="Manage staff accounts and role assignments across Dabaran."
+        action={
+          <div className={styles.headingActions}>
+            <Button secondary onClick={onViewPermissions}>
+              View permissions
+            </Button>
+            <Button onClick={() => setAdding(true)}>
+              <Plus size={16} /> Add teammate
+            </Button>
+          </div>
+        }
+      />
+
+      <Card className={styles.peopleStats}>
+        {counts.map(c => (
+          <div key={c.label}>
+            <strong>{people ? String(c.value).padStart(2, '0') : '–'}</strong>
+            <span>{c.label}</span>
+          </div>
+        ))}
+      </Card>
+
+      <div className={styles.filters}>
+        <div className={styles.fieldSearch}>
+          <Search size={16} />
+          <input
+            value={query}
+            onChange={e => setQuery(e.target.value)}
+            placeholder="Search team members"
+          />
+        </div>
+        <select aria-label="Filter by role" value={role} onChange={e => setRole(e.target.value)}>
+          <option value="all">Role: All</option>
+          {ROLES.map(r => (
+            <option key={r} value={r}>
+              {ROLE_LABEL[r]}
+            </option>
+          ))}
+          <option value="none">No CRM role</option>
+        </select>
+        <select
+          aria-label="Filter by status"
+          value={status}
+          onChange={e => setStatus(e.target.value)}
+        >
+          <option value="all">Status: All</option>
+          {(Object.keys(STAFF_STATUS_LABEL) as StaffStatus[]).map(s => (
+            <option key={s} value={s}>
+              {STAFF_STATUS_LABEL[s]}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Filter by department"
+          value={department}
+          onChange={e => setDepartment(e.target.value)}
+        >
+          <option value="all">Department: All</option>
+          {STAFF_DEPARTMENTS.map(d => (
+            <option key={d}>{d}</option>
+          ))}
+          <option value="none">Not set</option>
+        </select>
+      </div>
+
+      <Card className={styles.tableCard}>
+        <div className={styles.tableTop}>
+          <h2>Staff directory</h2>
+          <small>Roles determine what actions users can perform.</small>
+        </div>
+        <div className={styles.tableScroll}>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th>TEAM MEMBER</th>
+                <th>ROLE</th>
+                <th>DEPARTMENT</th>
+                <th>STATUS</th>
+                <th>ACTION</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(p => (
+                <tr key={p.id}>
+                  <td>
+                    <span className={styles.staffPerson}>
+                      <Avatar name={p.name} src={p.avatarUrl} size="sm" />
+                      <span>
+                        <strong>
+                          {p.name}
+                          {p.id === actorId && <small> (you)</small>}
+                        </strong>
+                        <small className={styles.staffMeta}>
+                          {[p.jobTitle, p.email].filter(Boolean).join(' · ') || '—'}
+                        </small>
+                      </span>
+                    </span>
+                  </td>
+                  <td>
+                    <Pill kind={p.role ? ROLE_LABEL[p.role] : 'none'}>{roleText(p.role)}</Pill>
+                  </td>
+                  <td>{p.department ?? <span className={styles.muted}>Not set</span>}</td>
+                  <td>
+                    <Pill>{STAFF_STATUS_LABEL[p.status]}</Pill>
+                  </td>
+                  <td>
+                    <button className={styles.textLink} onClick={() => setManaging(p)}>
+                      Manage
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {people && !rows.length && (
+          <EmptyState title="No one found" subtitle="Try a different search or filter." />
+        )}
+        {!people && <p className={styles.tableNote}>Loading staff…</p>}
+        {people && (
+          <p className={styles.tableNote}>
+            Showing {rows.length} of {people.length} staff
+          </p>
+        )}
+      </Card>
+
+      {managing && (
+        <ManageModal
+          person={managing}
+          isSelf={managing.id === actorId}
+          onClose={() => setManaging(null)}
+          onSave={async changes => {
+            await onUpdateMember(managing.id, changes);
+            setManaging(null);
+            await reload();
+          }}
+        />
+      )}
+      {adding && <AddTeammateModal onClose={() => setAdding(false)} />}
+    </>
+  );
+}
+
+/** Role and department for one person. Read-only when Google Workspace manages them. */
+function ManageModal({
+  person,
+  isSelf,
+  onClose,
+  onSave,
+}: {
+  person: StaffRecord;
+  isSelf: boolean;
+  onClose: () => void;
+  onSave: (changes: MemberUpdate) => Promise<void>;
+}) {
+  const [role, setRole] = useState<Role | ''>(person.role ?? '');
+  const [department, setDepartment] = useState(person.department ?? '');
+  const [saving, setSaving] = useState(false);
+  const notSignedIn = person.status === 'not_signed_in' || person.id.startsWith('directory:');
+  const locked = person.managedByGoogle || notSignedIn;
+
+  const changes: MemberUpdate = {};
+  if (role && role !== person.role && !isSelf) changes.role = role;
+  if (department !== (person.department ?? ''))
+    changes.department = (department || null) as StaffDepartment | null;
+  const changed = Object.keys(changes).length > 0;
+
+  return (
+    <Modal title={`Manage ${person.name}`} onClose={onClose}>
+      <div className={styles.manageBody}>
+        <p className={styles.muted}>
+          {[person.jobTitle, person.email].filter(Boolean).join(' · ') || 'No email on file'}
+        </p>
+        {locked && (
+          <p className={styles.noteBox}>
+            {notSignedIn
+              ? `${person.name} hasn't signed in yet. Their role and department come from Google Workspace.`
+              : `Managed in Google Workspace. Change ${person.name}'s department in their Google profile, and their role by moving them to another CRM group (${person.role ? ROLE_GROUPS[person.role] : 'none'}).`}
+          </p>
+        )}
+        <label className={styles.fieldLabel}>
+          <span>Role</span>
+          <select
+            value={role}
+            disabled={locked || isSelf || saving}
+            title={isSelf ? "You can't change your own role" : undefined}
+            onChange={e => setRole(e.target.value as Role)}
+          >
+            {!person.role && <option value="">No CRM role</option>}
+            {ROLES.map(r => (
+              <option key={r} value={r}>
+                {ROLE_LABEL[r]}
+              </option>
+            ))}
+          </select>
+          {isSelf && <small className={styles.muted}>You can&apos;t change your own role.</small>}
+        </label>
+        <label className={styles.fieldLabel}>
+          <span>Department</span>
+          <select
+            value={department}
+            disabled={locked || saving}
+            onChange={e => setDepartment(e.target.value)}
+          >
+            <option value="">Not set</option>
+            {STAFF_DEPARTMENTS.map(d => (
+              <option key={d}>{d}</option>
+            ))}
+          </select>
+        </label>
+        <div className={styles.formActions}>
+          <Button secondary onClick={onClose}>
+            {locked ? 'Close' : 'Cancel'}
+          </Button>
+          {!locked && (
+            <Button
+              disabled={!changed || saving}
+              onClick={() => {
+                setSaving(true);
+                void onSave(changes).finally(() => setSaving(false));
+              }}
+            >
+              {saving ? 'Saving…' : 'Save changes'}
+            </Button>
+          )}
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/** People are added in Google Workspace, not in the CRM. This explains how. */
+function AddTeammateModal({ onClose }: { onClose: () => void }) {
+  const origin = typeof location === 'undefined' ? '' : location.origin;
+  return (
+    <Modal title="Add a teammate" onClose={onClose}>
+      <div className={styles.manageBody}>
+        <p className={styles.muted}>
+          The CRM uses your Google Workspace accounts, so there&apos;s no separate invitation.
+        </p>
+        <ol className={styles.steps}>
+          <li>
+            In <strong>Google Admin</strong>, create their account on the right domain:{' '}
+            {WORKSPACE_DOMAINS.map((w, i) => (
+              <span key={w.domain}>
+                {i > 0 && ', '}
+                <strong>{w.domain}</strong>{' '}
+                {w.canEmailClients ? '(talks to clients)' : '(internal only)'}
+              </span>
+            ))}
+            .
+          </li>
+          <li>
+            In their Google profile, fill in <strong>Job title</strong> and{' '}
+            <strong>Department</strong> (e.g. PPC, SEO, Development).
+          </li>
+          <li>
+            Add them to one CRM group:{' '}
+            {ROLES.map((r, i) => (
+              <span key={r}>
+                {i > 0 && ', '}
+                <code>{ROLE_GROUPS[r]}@</code> ({ROLE_LABEL[r]})
+              </span>
+            ))}
+            .
+          </li>
+          <li>
+            They open <strong>{origin || 'the CRM'}</strong> and click{' '}
+            <strong>Continue with Google</strong> with their {COMPANY_DOMAINS_TEXT} account.
+          </li>
+        </ol>
+        <p className={styles.noteBox}>
+          Until the Google Workspace sync is connected, new people appear here after their first
+          sign-in as Production. Use <strong>Manage</strong> to set their role and department.
+        </p>
+        <div className={styles.formActions}>
+          <Button onClick={onClose}>Got it</Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
