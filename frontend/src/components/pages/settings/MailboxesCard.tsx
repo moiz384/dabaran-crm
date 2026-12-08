@@ -93,7 +93,6 @@ export function MailboxesCard({
 
   const boxes = data?.mailboxes ?? [];
   const imported = boxes.reduce((n, b) => n + b.importedThreads, 0);
-  const pending = boxes.filter(b => b.status === 'waiting' || b.status === 'importing').length;
 
   return (
     <Card className={styles.googleCheck}>
@@ -101,9 +100,10 @@ export function MailboxesCard({
         <div>
           <h2>Gmail mailboxes</h2>
           <p className={styles.muted}>
-            Everyone in a CRM group has their mailbox copied into the shared inbox (the last year,
-            without spam, bin, promotions or social mail). New mail arrives each morning and
-            whenever someone opens the Inbox.
+            Each person&apos;s own mailbox is copied in when they sign in and open their Inbox (the
+            last year, without spam, bin, promotions or social mail), and kept current each morning
+            and whenever they open the Inbox. Nobody reads other people&apos;s mail; conversations
+            linked to a project are visible to everyone. Shared addresses are synced from here.
           </p>
         </div>
         {!DEMO_MODE && (
@@ -114,7 +114,7 @@ export function MailboxesCard({
               </Button>
             ) : (
               <Button onClick={() => void run()}>
-                <Mail size={15} /> {pending ? 'Import mail' : 'Sync now'}
+                <Mail size={15} /> Sync shared mailboxes
               </Button>
             )}
           </div>
@@ -163,7 +163,7 @@ export function MailboxesCard({
           </table>
           {!boxes.length && (
             <p className={styles.tableNote}>
-              No mailboxes yet. Click Import mail to connect everyone in a CRM group.
+              No mailboxes yet. They appear as people sign in and open their Inbox.
             </p>
           )}
         </div>
@@ -191,7 +191,8 @@ export function MailboxesCard({
             <Plus size={15} /> Add
           </Button>
           <small className={styles.muted}>
-            Must be a real user account in Google (not a Group). Admins can read it in the CRM.
+            Must be a real user account in Google (not a Group). You get access to it; others are
+            given access separately.
           </small>
         </div>
       )}

@@ -280,7 +280,7 @@ describe('demo mode API', () => {
   });
 
   describe('shared inbox', () => {
-    test('linked conversations are shared; unlinked ones only reach their mailbox readers', async () => {
+    test('linked conversations are shared; unlinked ones only reach their mailbox readers, even for Admins', async () => {
       await call('POST', '/api/demo/reset');
       const ids = async (user: string) =>
         (await call<InboxResponse>('GET', '/api/inbox', user)).body.threads.map(t => t.id);
@@ -290,7 +290,8 @@ describe('demo mode API', () => {
       const ayra = await ids('pm-1'); // reads projects@ only
       const erika = await ids('prod-1'); // reads the internal ops@ mailbox only
 
-      assert.equal(admin.length, 7);
+      // Admins read their own and shared mailboxes they were given, not other people's mail.
+      assert.deepEqual(admin.sort(), ['thread-1', 'thread-2', 'thread-3', 'thread-4', 'thread-6']);
       assert.ok(nadia.includes('thread-5') && !nadia.includes('thread-7'));
       assert.ok(ayra.includes('thread-4') && !ayra.includes('thread-5'));
       assert.ok(

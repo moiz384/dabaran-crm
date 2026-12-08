@@ -9,10 +9,9 @@ test('who can read a conversation', () => {
   const linked = { projectId: 'p1', clientId: 'c1', mailboxIds: ['mb-x'] };
   const unlinked = { projectId: null, clientId: null, mailboxIds: ['mb-x'] };
   const none = new Set<string>();
-  assert.equal(d.canReadThread({ role: 'production' }, linked, none), true);
-  assert.equal(d.canReadThread({ role: 'production' }, unlinked, none), false);
-  assert.equal(d.canReadThread({ role: 'production' }, unlinked, new Set(['mb-x'])), true);
-  assert.equal(d.canReadThread({ role: 'admin' }, unlinked, none), true);
+  assert.equal(d.canReadThread(linked, none), true);
+  assert.equal(d.canReadThread(unlinked, none), false);
+  assert.equal(d.canReadThread(unlinked, new Set(['mb-x'])), true);
 });
 
 test('reply goes to the latest sender; reply all adds the others, never ourselves', () => {

@@ -210,10 +210,10 @@ export class DemoRepository implements CRMRepository {
   // ─── Shared inbox ─────────────────────────────────────────────────────────
 
   async loadInbox(): Promise<InboxResponse> {
-    const { actor, mailboxes, readable } = this.mailAccess();
+    const { mailboxes, readable } = this.mailAccess();
     const threads = this.store.mail.threads
       .map(t => this.summarize(t))
-      .filter(t => canReadThread(actor, t, readable))
+      .filter(t => canReadThread(t, readable))
       .sort((a, b) => b.lastMessageAt.localeCompare(a.lastMessageAt));
     return { mailboxes, threads, sendingEnabled: true };
   }
@@ -285,7 +285,8 @@ export class DemoRepository implements CRMRepository {
     const mailboxes: Mailbox[] = this.store.mail.mailboxes.map(
       ({ ownerId, readers, senders, ...m }) => ({
         ...m,
-        canRead: actor.role === 'admin' || ownerId === actor.id || readers.includes(actor.id),
+        // Own mailboxes and shared ones you were given; Admins don't read other people's mail.
+        canRead: ownerId === actor.id || readers.includes(actor.id),
         canSend: ownerId === actor.id || senders.includes(actor.id),
       }),
     );
@@ -295,9 +296,9 @@ export class DemoRepository implements CRMRepository {
 
   /** The thread, if this member may read it; otherwise 404 (don't reveal that it exists). */
   private readableThread(threadId: string): DemoThread {
-    const { actor, readable } = this.mailAccess();
+    const { readable } = this.mailAccess();
     const thread = this.store.mail.threads.find(t => t.id === threadId);
-    if (!thread || !canReadThread(actor, thread, readable)) {
+    if (!thread || !canReadThread(thread, readable)) {
       throw new HttpError(404, 'Conversation not found');
     }
     return thread;

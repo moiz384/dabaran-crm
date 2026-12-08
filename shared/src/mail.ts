@@ -5,11 +5,12 @@
  * Mail is copied in from the company's Google Workspace mailboxes by the Gmail sync. One
  * conversation is one thread, even when the same emails sit in several mailboxes.
  *
- * Who can read a conversation (same rule as can_read_thread in 0006_email.sql):
+ * Who can read a conversation (same rule as can_read_thread in 0008_own_mail_only.sql):
  *   linked to a project or client → every active staff member (everyone sees every project)
- *   not linked yet                → Admins, and people allowed to read one of its mailboxes
+ *   not linked yet                → the owners of its mailboxes, and people given access to a
+ *                                   shared mailbox. Admins don't read other people's mail.
  */
-import { emailDomain, isCompanyEmail, type Role } from './domain';
+import { emailDomain, isCompanyEmail } from './domain';
 
 export interface EmailAddress {
   name: string;
@@ -141,14 +142,12 @@ export function htmlToText(html: string): string {
     .trim();
 }
 
-/** Same rule as can_read_thread in 0006_email.sql. */
+/** Same rule as can_read_thread in 0008_own_mail_only.sql. */
 export function canReadThread(
-  viewer: { role: Role },
   thread: Pick<ThreadSummary, 'projectId' | 'clientId' | 'mailboxIds'>,
   readableMailboxIds: ReadonlySet<string>,
 ): boolean {
   if (thread.projectId || thread.clientId) return true;
-  if (viewer.role === 'admin') return true;
   return thread.mailboxIds.some(id => readableMailboxIds.has(id));
 }
 

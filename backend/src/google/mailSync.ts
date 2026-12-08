@@ -270,11 +270,12 @@ export async function ensureStaffMailboxes(db: SupabaseClient, directoryAdmins: 
  */
 export async function runMailSync(
   ctx: MailSyncContext,
-  options: { only?: string[]; retryFailed?: boolean } = {},
+  options: { only?: string[]; retryFailed?: boolean; kinds?: MailboxRow['kind'][] } = {},
 ) {
-  const { only, retryFailed = false } = options;
+  const { only, retryFailed = false, kinds } = options;
   let query = ctx.db.from('mailboxes').select('*').neq('connection_status', 'disconnected');
   if (only) query = query.in('id', only.length ? only : ['00000000-0000-0000-0000-000000000000']);
+  if (kinds) query = query.in('kind', kinds);
   const boxes = ((check(await query) ?? []) as MailboxRow[])
     .filter(b => retryFailed || b.connection_status !== 'error')
     .sort(

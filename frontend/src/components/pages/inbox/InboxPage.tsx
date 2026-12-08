@@ -53,6 +53,8 @@ export function InboxPage({ state, inbox }: { state: CRMState; inbox: InboxActio
   const [linking, setLinking] = useState(false);
   const [composing, setComposing] = useState(false);
   const [checking, setChecking] = useState(false);
+  /** Conversations imported so far during a first import, else null. */
+  const [imported, setImported] = useState<number | null>(null);
   // Ignore slow responses for a conversation the user has already clicked away from.
   const latestRequest = useRef<string | null>(null);
 
@@ -98,13 +100,27 @@ export function InboxPage({ state, inbox }: { state: CRMState; inbox: InboxActio
       const first = result?.threads[0];
       if (first && window.matchMedia(SIDE_BY_SIDE).matches) void openThread(first.id);
       if (DEMO_MODE || !result) return;
-      // Then ask Gmail for anything new and quietly update the list.
+      // Then bring in new mail from Gmail. The first time, this imports the person's own
+      // mailbox in rounds while the Inbox stays open, refreshing the list after each round.
       setChecking(true);
-      await inbox.refresh();
-      const fresh = live ? await inbox.load() : null;
+      let failures = 0;
+      while (live) {
+        const round = await inbox.refresh();
+        if (!live) return;
+        if (!round) {
+          if (++failures > 2) break;
+          await new Promise(r => setTimeout(r, 3_000));
+          continue;
+        }
+        failures = 0;
+        setImported(round.importing ? round.importedThreads : null);
+        const fresh = await inbox.load();
+        if (live && fresh) setData(fresh);
+        if (!round.remaining) break;
+      }
       if (live) {
-        if (fresh) setData(fresh);
         setChecking(false);
+        setImported(null);
       }
     });
     return () => {
@@ -251,7 +267,9 @@ export function InboxPage({ state, inbox }: { state: CRMState; inbox: InboxActio
           <div className={styles.inboxColumnHead}>
             <h2>
               Conversations
-              {checking && <small className={styles.checkingMail}> Checking for new mail…</small>}
+              {checking && imported === null && (
+                <small className={styles.checkingMail}> Checking for new mail…</small>
+              )}
             </h2>
             {canCompose && (
               <button type="button" className={styles.textLink} onClick={() => setComposing(true)}>
@@ -259,6 +277,12 @@ export function InboxPage({ state, inbox }: { state: CRMState; inbox: InboxActio
               </button>
             )}
           </div>
+          {imported !== null && (
+            <p className={styles.noteBox}>
+              Importing your mail from Gmail (the last year)… {imported.toLocaleString('en-US')}{' '}
+              conversations so far. Keep this page open; it continues next time if you leave.
+            </p>
+          )}
           <div className={styles.fieldSearch}>
             <Search size={15} />
             <input

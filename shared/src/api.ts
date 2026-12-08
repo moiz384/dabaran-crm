@@ -135,7 +135,12 @@ export interface AddMailboxRequest {
 }
 
 export interface RefreshInboxResponse {
+  /** More to do: call again (the first import of a mailbox takes several rounds). */
   remaining: boolean;
+  /** The caller's mailbox is still in its first import. */
+  importing: boolean;
+  /** Conversations imported so far, while importing. */
+  importedThreads: number;
 }
 
 /** One step of the Google Workspace connection test (Integrations page). */

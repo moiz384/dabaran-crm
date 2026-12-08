@@ -88,7 +88,7 @@ export function seedMail(now = Date.now()): DemoMail {
         canEmailClients: true,
         lastSyncedAt: ago(0.1),
         ownerId: null,
-        readers: MANAGERS,
+        readers: ['admin-1', ...MANAGERS],
         senders: ['admin-1', ...MANAGERS],
       },
       {

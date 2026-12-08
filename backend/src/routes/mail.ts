@@ -21,7 +21,7 @@ import { HttpError } from '../http/errors';
 import { vercelOidcToken } from './google';
 
 /** Time budgets (functions are capped at 60 seconds, see scripts/build-vercel.mjs). */
-export const BUDGET = { refresh: 20_000, adminSync: 30_000, cron: 45_000, bodies: 20_000 };
+export const BUDGET = { refresh: 30_000, adminSync: 30_000, cron: 45_000, bodies: 20_000 };
 
 export function toStatus(b: MailboxRow): MailboxSyncStatus {
   return {
@@ -94,11 +94,13 @@ export function mailRoutes(config: AppConfig, auth: GoogleAuth | null) {
     res.json(body);
   });
 
-  /** POST /api/admin/mailboxes/sync — connect CRM-group mailboxes, then import/sync ~30 s. */
+  /**
+   * POST /api/admin/mailboxes/sync — imports/syncs the SHARED mailboxes for ~30 s. Personal
+   * mailboxes are imported by their owners from their own Inbox, never by an Admin.
+   */
   router.post('/admin/mailboxes/sync', async (req, res) => {
     const ctx = await adminContext(req, res, BUDGET.adminSync);
-    await ensureStaffMailboxes(ctx.db, config.googleDirectoryAdmins);
-    const { remaining } = await runMailSync(ctx, { retryFailed: true });
+    const { remaining } = await runMailSync(ctx, { retryFailed: true, kinds: ['shared'] });
     const body: MailboxesResponse = { mailboxes: await statuses(ctx), remaining };
     res.json(body);
   });
@@ -127,25 +129,50 @@ export function mailRoutes(config: AppConfig, auth: GoogleAuth | null) {
       { onConflict: 'provider,address' },
     );
     if (error) throw new Error(error.message);
+    // The Admin who adds it can read and send from it; others are given access separately.
+    const { data: box } = await ctx.db
+      .from('mailboxes')
+      .select('id')
+      .eq('address', address)
+      .single();
+    const { error: grant } = await ctx.db.from('mailbox_permissions').upsert(
+      {
+        mailbox_id: (box as { id: string }).id,
+        member_id: repo(res).actorId,
+        can_read: true,
+        can_send: true,
+      },
+      { onConflict: 'mailbox_id,member_id' },
+    );
+    if (grant) throw new Error(grant.message);
     const response: MailboxesResponse = { mailboxes: await statuses(ctx), remaining: true };
     res.status(201).json(response);
   });
 
   /**
-   * POST /api/inbox/refresh — a quick sync of the mailboxes this person can read, when they
-   * open the Inbox (on Vercel Hobby the scheduled sync only runs once a day).
+   * POST /api/inbox/refresh — called while someone has their Inbox open. Connects their own
+   * mailbox (if they're in a CRM group), then imports or syncs their own and shared mailboxes
+   * for ~30 s. The Inbox keeps calling while `remaining` is true, so a person's first import
+   * happens from their own Inbox, and only for them.
    */
   router.post('/inbox/refresh', async (req, res) => {
     const ctx = mailContext(config, auth, req, BUDGET.refresh);
-    let remaining = false;
+    const body: RefreshInboxResponse = { remaining: false, importing: false, importedThreads: 0 };
     if (ctx) {
+      const domain = emailDomain(String(res.locals.userEmail ?? ''));
+      if (config.googleDirectoryAdmins.map(emailDomain).includes(domain)) {
+        await ensureStaffMailboxes(ctx.db, [`x@${domain}`]);
+      }
       const { mailboxes } = await repo(res).loadInbox();
-      const readable = mailboxes.filter(m => m.canRead && m.status !== 'disconnected');
-      if (readable.length) {
-        ({ remaining } = await runMailSync(ctx, { only: readable.map(m => m.id) }));
+      const mine = mailboxes.filter(m => m.canRead && m.status !== 'disconnected').map(m => m.id);
+      if (mine.length) {
+        body.remaining = (await runMailSync(ctx, { only: mine })).remaining;
+        const now = (await statuses(ctx)).filter(s => mine.includes(s.id));
+        const importing = now.filter(s => s.status === 'waiting' || s.status === 'importing');
+        body.importing = importing.length > 0;
+        body.importedThreads = importing.reduce((n, s) => n + s.importedThreads, 0);
       }
     }
-    const body: RefreshInboxResponse = { remaining };
     res.json(body);
   });
 
