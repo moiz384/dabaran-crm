@@ -48,11 +48,24 @@ export function RichEditor({
   };
 
   const addLink = () => {
+    // The "Link address" box takes focus away and the browser forgets the selection, so
+    // remember the selected text first and put the selection back before linking it.
+    const selection = window.getSelection();
+    const range =
+      selection?.rangeCount &&
+      area.current?.contains(selection.getRangeAt(0).commonAncestorContainer)
+        ? selection.getRangeAt(0).cloneRange()
+        : null;
     const entered = window.prompt('Link address', 'https://')?.trim();
     if (!entered || entered === 'https://') return;
     const url = /^(https?:|mailto:)/i.test(entered) ? entered : `https://${entered}`;
-    const selection = window.getSelection();
-    if (selection && !selection.isCollapsed) {
+    area.current?.focus();
+    if (range) {
+      const restored = window.getSelection();
+      restored?.removeAllRanges();
+      restored?.addRange(range);
+    }
+    if (range && !range.collapsed) {
       format('createLink', url);
     } else {
       // Nothing selected: insert the address itself as the link text.
