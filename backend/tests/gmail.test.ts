@@ -160,6 +160,7 @@ function fakeGmail(options: { historyExpired?: boolean } = {}) {
     messages: [
       { ...message, id: `${id}-a`, threadId: id },
       { ...message, id: `${id}-trash`, threadId: id, labelIds: ['TRASH'] },
+      { ...message, id: `${id}-draft`, threadId: id, labelIds: ['DRAFT'] },
     ],
   });
   const fetchImpl = (async (url: string, init?: RequestInit) => {
@@ -216,7 +217,7 @@ const ctx = (db: SupabaseClient, fetchImpl: typeof fetch, ms = 30_000): MailSync
   fetchImpl,
 });
 
-test('first import: every page, trashed messages left out, progress saved, finished', async () => {
+test('first import: every page, Trash kept as a folder, drafts left out, progress saved', async () => {
   const { db, rpc, updates } = fakeDb();
   const gmail = fakeGmail();
   const box = mailbox();
@@ -228,11 +229,11 @@ test('first import: every page, trashed messages left out, progress saved, finis
   );
   assert.deepEqual(
     (ingested[0].args.p_messages as { gmail_id: string }[]).map(m => m.gmail_id),
-    ['t1-a'],
+    ['t1-a', 't1-trash'],
   );
   assert.ok(
     rpc.some(
-      r => r.name === 'remove_gmail_messages' && (r.args.p_gmail_ids as string[])[0] === 't1-trash',
+      r => r.name === 'remove_gmail_messages' && (r.args.p_gmail_ids as string[])[0] === 't1-draft',
     ),
   );
   assert.ok(gmail.calls.includes('GET /threads p2'), 'second page fetched');

@@ -53,6 +53,45 @@ export interface ThreadSummary {
   linkSource: 'auto' | 'manual' | null;
   /** The mailboxes this conversation is in. */
   mailboxIds: string[];
+  /**
+   * Gmail labels on YOUR copies (INBOX, SENT, SPAM, TRASH, STARRED…), which decide its folders.
+   * Empty when it isn't in any of your mailboxes (e.g. a colleague's, linked to a project).
+   */
+  labels: string[];
+}
+
+/** The mail folders, like Gmail's. */
+export type MailFolder = 'inbox' | 'starred' | 'sent' | 'spam' | 'trash' | 'all';
+export const MAIL_FOLDERS: { id: MailFolder; label: string }[] = [
+  { id: 'inbox', label: 'Inbox' },
+  { id: 'starred', label: 'Starred' },
+  { id: 'sent', label: 'Sent' },
+  { id: 'spam', label: 'Spam' },
+  { id: 'trash', label: 'Trash' },
+  { id: 'all', label: 'All mail' },
+];
+
+/** In Spam or Trash: kept out of the Inbox, All mail and the project folders. */
+export const isBinned = (t: Pick<ThreadSummary, 'labels'>) =>
+  t.labels.includes('TRASH') || t.labels.includes('SPAM');
+
+/** Whether a conversation belongs in a folder (Gmail's rules, on your own copies). */
+export function inFolder(t: Pick<ThreadSummary, 'labels'>, folder: MailFolder): boolean {
+  const has = (l: string) => t.labels.includes(l);
+  switch (folder) {
+    case 'inbox':
+      return has('INBOX') && !isBinned(t);
+    case 'starred':
+      return has('STARRED') && !isBinned(t);
+    case 'sent':
+      return has('SENT') && !has('TRASH');
+    case 'spam':
+      return has('SPAM');
+    case 'trash':
+      return has('TRASH');
+    case 'all':
+      return t.labels.length > 0 && !isBinned(t);
+  }
 }
 
 export interface EmailAttachment {

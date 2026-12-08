@@ -18,6 +18,8 @@ export interface DemoThread {
   linkSource: 'auto' | 'manual' | null;
   mailboxIds: string[];
   unread: boolean;
+  /** Gmail labels on the mailboxes' copies (decide the folders). */
+  labels: string[];
 }
 
 export interface DemoMail {
@@ -136,6 +138,7 @@ export function seedMail(now = Date.now()): DemoMail {
         linkSource: 'auto',
         mailboxIds: ['mb-projects'],
         unread: true,
+        labels: ['INBOX', 'SENT'],
       },
       {
         id: 'thread-2',
@@ -144,6 +147,7 @@ export function seedMail(now = Date.now()): DemoMail {
         linkSource: 'auto',
         mailboxIds: ['mb-projects', 'mb-nadia'],
         unread: false,
+        labels: ['INBOX', 'STARRED'],
       },
       {
         id: 'thread-3',
@@ -152,6 +156,7 @@ export function seedMail(now = Date.now()): DemoMail {
         linkSource: 'manual',
         mailboxIds: ['mb-projects'],
         unread: false,
+        labels: ['INBOX'],
       },
       {
         id: 'thread-4',
@@ -160,6 +165,7 @@ export function seedMail(now = Date.now()): DemoMail {
         linkSource: null,
         mailboxIds: ['mb-projects'],
         unread: true,
+        labels: ['INBOX'],
       },
       {
         id: 'thread-5',
@@ -168,6 +174,7 @@ export function seedMail(now = Date.now()): DemoMail {
         linkSource: null,
         mailboxIds: ['mb-nadia'],
         unread: false,
+        labels: ['INBOX'],
       },
       {
         id: 'thread-6',
@@ -176,6 +183,7 @@ export function seedMail(now = Date.now()): DemoMail {
         linkSource: 'auto',
         mailboxIds: ['mb-projects'],
         unread: false,
+        labels: ['INBOX', 'SENT'],
       },
       {
         id: 'thread-7',
@@ -184,6 +192,34 @@ export function seedMail(now = Date.now()): DemoMail {
         linkSource: null,
         mailboxIds: ['mb-ops'],
         unread: true,
+        labels: ['INBOX'],
+      },
+      {
+        id: 'thread-8',
+        projectId: null,
+        clientId: null,
+        linkSource: null,
+        mailboxIds: ['mb-projects'],
+        unread: false,
+        labels: ['SPAM'],
+      },
+      {
+        id: 'thread-9',
+        projectId: null,
+        clientId: null,
+        linkSource: null,
+        mailboxIds: ['mb-projects'],
+        unread: false,
+        labels: ['TRASH'],
+      },
+      {
+        id: 'thread-10',
+        projectId: 'project-5',
+        clientId: 'client-5',
+        linkSource: 'manual',
+        mailboxIds: ['mb-projects'],
+        unread: false,
+        labels: ['SENT'],
       },
     ],
     messages: [
@@ -356,6 +392,33 @@ Let us know if you'd like any changes.</p><p>Luis Hall<br>Dabaran</p>`,
   <tr><td>Fri</td><td>BluePeak landing pages</td></tr>
 </table>
 <p>Bilal</p>`,
+      ),
+
+      // ── Spam, Trash, and something sent that hasn't had a reply yet ──
+      msg(
+        'thread-8',
+        6,
+        addr('Prize Desk', 'winner@prize-claims.example'),
+        [PROJECTS],
+        'You have won a $1,000 gift card',
+        `<p>Click to claim your reward now!</p>`,
+      ),
+      msg(
+        'thread-9',
+        70,
+        addr('Office Supplies Co', 'deals@officesupplies.example'),
+        [PROJECTS],
+        'Weekly deals on printer ink',
+        `<p>This week only: 20% off ink cartridges.</p>`,
+      ),
+      msg(
+        'thread-10',
+        8,
+        PROJECTS,
+        [addr('Owen Price', 'owen@cedardigital.example')],
+        'Maintenance window this Saturday',
+        `<p>Hi Owen,</p><p>We'll update the site's plugins this <b>Saturday 10:00–11:00</b>. No action needed.</p><p>Luis Hall<br>Dabaran</p>`,
+        { sentById: 'pm-2' },
       ),
     ],
   };

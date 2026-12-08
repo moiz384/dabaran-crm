@@ -3,13 +3,22 @@ import {
   FolderKanban,
   Inbox,
   Mail,
+  Mails,
   MessageSquare,
   Paperclip,
   PenSquare,
   Search,
+  Send,
+  ShieldAlert,
+  Star,
+  Trash2,
 } from 'lucide-react';
 import {
   addressLabel,
+  inFolder,
+  isBinned,
+  MAIL_FOLDERS,
+  type MailFolder,
   type ComposeInput,
   type CRMState,
   type EmailAttachment,
@@ -30,9 +39,23 @@ import styles from '@/styles/CRM.module.css';
 
 type InboxActions = CRMController['inbox'];
 
-/** Folders: everything, not linked yet, or one project. */
-const ALL = 'all';
+/**
+ * The selected folder: a mail folder (inbox, sent, spam…), conversations not linked to a
+ * project yet, or one project ("project:<id>").
+ */
+type Folder = MailFolder | 'unassigned' | `project:${string}`;
 const UNASSIGNED = 'unassigned';
+const projectFolder = (id: string): Folder => `project:${id}`;
+const folderProjectId = (f: Folder) => (f.startsWith('project:') ? f.slice(8) : null);
+
+const FOLDER_ICON: Record<MailFolder, typeof Inbox> = {
+  inbox: Inbox,
+  starred: Star,
+  sent: Send,
+  spam: ShieldAlert,
+  trash: Trash2,
+  all: Mails,
+};
 
 /** Wide enough to show the list and a conversation side by side. */
 const SIDE_BY_SIDE = '(min-width: 1201px)';
@@ -46,7 +69,7 @@ const newestFirst = (a: ThreadSummary, b: ThreadSummary) =>
  */
 export function InboxPage({ state, inbox }: { state: CRMState; inbox: InboxActions }) {
   const [data, setData] = useState<InboxResponse | null>(null);
-  const [folder, setFolder] = useState(ALL);
+  const [folder, setFolder] = useState<Folder>('inbox');
   const [folderQuery, setFolderQuery] = useState('');
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<ThreadResponse | null>(null);
@@ -98,7 +121,7 @@ export function InboxPage({ state, inbox }: { state: CRMState; inbox: InboxActio
       if (!live) return;
       setData(result);
       // On wide screens, open the newest conversation straight away (Figma W24).
-      const first = result?.threads[0];
+      const first = result?.threads.find(t => inFolder(t, 'inbox'));
       if (first && window.matchMedia(SIDE_BY_SIDE).matches) void openThread(first.id);
       if (DEMO_MODE || !result) return;
       // Then bring in new mail from Gmail. The first time, this imports the person's own
@@ -130,10 +153,11 @@ export function InboxPage({ state, inbox }: { state: CRMState; inbox: InboxActio
     // Load once when the page opens.
   }, []);
 
+  /** Project folders: conversations linked to each project (not in Spam or Trash). */
   const folders = useMemo(() => {
     const counts = new Map<string, number>();
     for (const t of threads) {
-      if (t.projectId) counts.set(t.projectId, (counts.get(t.projectId) ?? 0) + 1);
+      if (t.projectId && !isBinned(t)) counts.set(t.projectId, (counts.get(t.projectId) ?? 0) + 1);
     }
     const q = folderQuery.trim().toLowerCase();
     return state.projects
@@ -143,16 +167,20 @@ export function InboxPage({ state, inbox }: { state: CRMState; inbox: InboxActio
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [state, threads, folderQuery]);
 
+  const inSelected = useCallback(
+    (t: ThreadSummary) => {
+      const project = folderProjectId(folder);
+      if (project) return t.projectId === project && !isBinned(t);
+      if (folder === UNASSIGNED) return !t.projectId && !t.clientId && inFolder(t, 'all');
+      return inFolder(t, folder as MailFolder);
+    },
+    [folder],
+  );
+
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return threads
-      .filter(t =>
-        folder === ALL
-          ? true
-          : folder === UNASSIGNED
-            ? !t.projectId && !t.clientId
-            : t.projectId === folder,
-      )
+      .filter(inSelected)
       .filter(
         t =>
           !q ||
@@ -160,9 +188,21 @@ export function InboxPage({ state, inbox }: { state: CRMState; inbox: InboxActio
             v.toLowerCase().includes(q),
           ),
       );
-  }, [state, threads, folder, query]);
+  }, [state, threads, inSelected, query]);
 
-  const unassignedCount = threads.filter(t => !t.projectId && !t.clientId).length;
+  /** Gmail shows unread counts on its folders; Spam shows how many are in it. */
+  const mailCount = (f: MailFolder) =>
+    f === 'spam'
+      ? threads.filter(t => inFolder(t, 'spam')).length
+      : threads.filter(t => t.unread && inFolder(t, f)).length;
+  const unassignedCount = threads.filter(
+    t => !t.projectId && !t.clientId && inFolder(t, 'all'),
+  ).length;
+  const folderTitle = folderProjectId(folder)
+    ? (folders.find(f => projectFolder(f.id) === folder)?.name ?? 'Project')
+    : folder === UNASSIGNED
+      ? 'Unassigned'
+      : (MAIL_FOLDERS.find(f => f.id === folder)?.label ?? 'Conversations');
   const canCompose = Boolean(
     data?.sendingEnabled && mailboxes.some(m => m.canSend && m.status === 'connected'),
   );
@@ -226,7 +266,7 @@ export function InboxPage({ state, inbox }: { state: CRMState; inbox: InboxActio
   };
 
   const folderButton = (
-    id: string,
+    id: Folder,
     name: string,
     count: number,
     icon = <FolderKanban size={16} />,
@@ -240,7 +280,7 @@ export function InboxPage({ state, inbox }: { state: CRMState; inbox: InboxActio
     >
       {icon}
       <span className={styles.folderName}>{name}</span>
-      <small className={styles.folderCount}>{count}</small>
+      {count > 0 && <small className={styles.folderCount}>{count}</small>}
     </button>
   );
 
@@ -253,25 +293,29 @@ export function InboxPage({ state, inbox }: { state: CRMState; inbox: InboxActio
       <div className={`${styles.inboxGrid} ${selectedId ? styles.inboxHasOpen : ''}`}>
         {/* ── Folders ── */}
         <Card className={styles.inboxFolders}>
-          <h2>Project mailboxes</h2>
-          <div className={styles.fieldSearch}>
-            <Search size={15} />
-            <input
-              value={folderQuery}
-              onChange={e => setFolderQuery(e.target.value)}
-              placeholder="Find a project"
-              aria-label="Find a project"
-            />
-          </div>
           <nav className={styles.folderList} aria-label="Inbox folders">
-            {folderButton(ALL, 'All conversations', threads.length, <Inbox size={16} />)}
-            {folderButton(UNASSIGNED, 'Unassigned inbox', unassignedCount)}
-            {folders.map(f => folderButton(f.id, f.name, f.count))}
+            <h2 className={styles.folderSection}>Mail</h2>
+            {MAIL_FOLDERS.map(f => {
+              const Icon = FOLDER_ICON[f.id];
+              return folderButton(f.id, f.label, mailCount(f.id), <Icon size={16} />);
+            })}
+            <h2 className={styles.folderSection}>Projects</h2>
+            <div className={styles.fieldSearch}>
+              <Search size={15} />
+              <input
+                value={folderQuery}
+                onChange={e => setFolderQuery(e.target.value)}
+                placeholder="Find a project"
+                aria-label="Find a project"
+              />
+            </div>
+            {folderButton(UNASSIGNED, 'Unassigned', unassignedCount, <Inbox size={16} />)}
+            {folders.map(f => folderButton(projectFolder(f.id), f.name, f.count))}
           </nav>
           <p className={styles.folderFoot} title={connected.map(m => m.address).join('\n')}>
             {data
               ? connected.length
-                ? `${connected.length} mailbox${connected.length === 1 ? '' : 'es'} connected by Admin`
+                ? `${connected.length} mailbox${connected.length === 1 ? '' : 'es'} connected`
                 : 'No mailboxes connected yet'
               : ''}
           </p>
@@ -281,7 +325,7 @@ export function InboxPage({ state, inbox }: { state: CRMState; inbox: InboxActio
         <Card className={styles.inboxThread}>
           <div className={styles.inboxColumnHead}>
             <h2>
-              Conversations
+              {folderTitle}
               {checking && imported === null && (
                 <small className={styles.checkingMail}> Checking for new mail…</small>
               )}
@@ -401,7 +445,7 @@ export function InboxPage({ state, inbox }: { state: CRMState; inbox: InboxActio
         <ComposeModal
           state={state}
           mailboxes={mailboxes}
-          defaultProjectId={folder !== ALL && folder !== UNASSIGNED ? folder : null}
+          defaultProjectId={folderProjectId(folder)}
           onClose={() => setComposing(false)}
           onSend={compose}
         />

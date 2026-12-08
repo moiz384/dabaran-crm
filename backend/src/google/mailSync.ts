@@ -25,8 +25,11 @@ import {
 
 /** How far back the first import goes (decided with the business: one year). */
 export const IMPORT_DAYS = 365;
-/** What the inbox leaves out: spam, bin, chats, and Gmail's promotions/social tabs. */
-export const IMPORT_QUERY = `newer_than:${IMPORT_DAYS}d -in:spam -in:trash -in:chats -category:promotions -category:social`;
+/**
+ * What the import brings in: the last year, Spam and Trash included (they're folders), but not
+ * chats or Gmail's Promotions / Social tabs.
+ */
+export const IMPORT_QUERY = `newer_than:${IMPORT_DAYS}d -in:chats -category:promotions -category:social`;
 /** Conversations fetched at once per mailbox (Gmail allows ~25/second per user). */
 const PER_MAILBOX = 5;
 /** Mailboxes synced side by side. */
@@ -88,7 +91,7 @@ async function updateMailbox(ctx: MailSyncContext, id: string, changes: Partial<
   check(await ctx.db.from('mailboxes').update(changes).eq('id', id));
 }
 
-/** Copies one Gmail conversation into the CRM; hidden messages (bin, spam…) are removed. */
+/** Copies one Gmail conversation into the CRM; drafts and chats are left out (removed). */
 async function ingestThread(
   ctx: MailSyncContext,
   gmail: GmailClient,

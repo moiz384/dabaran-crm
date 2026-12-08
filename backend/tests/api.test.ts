@@ -291,12 +291,30 @@ describe('demo mode API', () => {
       const erika = await ids('prod-1'); // reads the internal ops@ mailbox only
 
       // Admins read their own and shared mailboxes they were given, not other people's mail.
-      assert.deepEqual(admin.sort(), ['thread-1', 'thread-2', 'thread-3', 'thread-4', 'thread-6']);
+      assert.deepEqual(admin.sort(), [
+        'thread-1',
+        'thread-10',
+        'thread-2',
+        'thread-3',
+        'thread-4',
+        'thread-6',
+        'thread-8',
+        'thread-9',
+      ]);
       assert.ok(nadia.includes('thread-5') && !nadia.includes('thread-7'));
       assert.ok(ayra.includes('thread-4') && !ayra.includes('thread-5'));
       assert.ok(
         erika.includes('thread-1') && erika.includes('thread-7') && !erika.includes('thread-4'),
       );
+
+      // Folders come from your own copies: Ayra (projects@ reader) sees Spam/Sent labels;
+      // Erika sees the linked conversation under its project but with no labels of her own.
+      const labelsOf = async (user: string, id: string) =>
+        (await call<InboxResponse>('GET', '/api/inbox', user)).body.threads.find(t => t.id === id)
+          ?.labels;
+      assert.deepEqual(await labelsOf('pm-1', 'thread-8'), ['SPAM']);
+      assert.deepEqual(await labelsOf('pm-1', 'thread-10'), ['SENT']);
+      assert.deepEqual(await labelsOf('prod-1', 'thread-10'), []);
 
       // Hidden conversations look exactly like missing ones.
       const hidden = await call<ErrorResponse>('GET', '/api/inbox/threads/thread-5', 'pm-1');

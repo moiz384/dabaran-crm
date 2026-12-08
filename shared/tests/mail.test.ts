@@ -77,3 +77,21 @@ test('sending rules: permission, recipients, body, and internal-only mailboxes',
     d.validateOutgoingEmail({ mailbox: internal, ...ok, to: ['nadia@dabaran.com'] }),
   );
 });
+
+test('folders follow Gmail: sent-only mail is not in the Inbox; spam and trash stay out', () => {
+  const at = (...labels: string[]) => ({ labels });
+  assert.equal(d.inFolder(at('SENT'), 'inbox'), false);
+  assert.equal(d.inFolder(at('SENT'), 'sent'), true);
+  assert.equal(d.inFolder(at('INBOX', 'SENT', 'STARRED'), 'inbox'), true);
+  assert.equal(d.inFolder(at('INBOX', 'STARRED'), 'starred'), true);
+  assert.equal(d.inFolder(at('INBOX', 'TRASH'), 'inbox'), false);
+  assert.equal(d.inFolder(at('INBOX', 'TRASH'), 'trash'), true);
+  assert.equal(d.inFolder(at('SPAM'), 'all'), false);
+  assert.equal(d.inFolder(at('SPAM'), 'spam'), true);
+  assert.equal(
+    d.inFolder(at(), 'all'),
+    false,
+    "a colleague's linked conversation isn't in your mail",
+  );
+  assert.equal(d.inFolder(at('SENT', 'TRASH'), 'sent'), false);
+});

@@ -169,6 +169,7 @@ const toThread = (r: Row): ThreadSummary => ({
   clientId: r.client_id ?? null,
   linkSource: r.link_source ?? null,
   mailboxIds: r.mailbox_ids ?? [],
+  labels: r.my_labels ?? [],
 });
 
 const toMessage = (r: Row): EmailMessage => ({

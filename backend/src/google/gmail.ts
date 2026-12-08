@@ -68,7 +68,8 @@ export function gmailClient(token: string, fetchImpl: Fetch = fetch) {
 
     listThreads: async (query: string, pageToken?: string) =>
       (await call<{ threads?: { id: string }[]; nextPageToken?: string }>(
-        `/threads?maxResults=50&q=${encodeURIComponent(query)}` +
+        // includeSpamTrash: Spam and Trash are folders in the CRM too.
+        `/threads?maxResults=50&includeSpamTrash=true&q=${encodeURIComponent(query)}` +
           (pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''),
       )) ?? { threads: [] },
 
@@ -165,8 +166,8 @@ export function parseAddressList(value: string): EmailAddress[] {
 /** `<a@x> <b@y>` → ['<a@x>', '<b@y>'] */
 const messageIds = (value: string) => value.match(/<[^<>\s]+>/g) ?? [];
 
-/** Labels that mean "not part of the inbox": deleted, spam, drafts, chats. */
-export const HIDDEN_LABELS = ['TRASH', 'SPAM', 'DRAFT', 'CHAT'];
+/** Never shown in the CRM: unsent drafts and Google Chat messages. Spam and Trash are folders. */
+export const HIDDEN_LABELS = ['DRAFT', 'CHAT'];
 export const isHidden = (m: GmailMessage) =>
   (m.labelIds ?? []).some(l => HIDDEN_LABELS.includes(l));
 

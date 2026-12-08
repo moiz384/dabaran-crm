@@ -215,7 +215,7 @@ export class DemoRepository implements CRMRepository {
   async loadInbox(): Promise<InboxResponse> {
     const { mailboxes, readable } = this.mailAccess();
     const threads = this.store.mail.threads
-      .map(t => this.summarize(t))
+      .map(t => this.summarize(t, readable))
       .filter(t => canReadThread(t, readable))
       .sort((a, b) => b.lastMessageAt.localeCompare(a.lastMessageAt));
     return { mailboxes, threads, sendingEnabled: true };
@@ -249,6 +249,7 @@ export class DemoRepository implements CRMRepository {
     const subject = replySubject(earlier[earlier.length - 1]?.subject ?? '');
     this.send(thread, mailbox, to, cc, subject, input.html, input.attachments ?? []);
     thread.unread = false;
+    if (!thread.labels.includes('SENT')) thread.labels.push('SENT');
     if (!thread.mailboxIds.includes(mailbox.id)) thread.mailboxIds.push(mailbox.id);
     return this.threadResponse(thread);
   }
@@ -266,6 +267,7 @@ export class DemoRepository implements CRMRepository {
       linkSource: project ? 'manual' : null,
       mailboxIds: [mailbox.id],
       unread: false,
+      labels: ['SENT'],
     };
     const asAddress = (email: string): EmailAddress => ({ name: '', email: email.trim() });
     // Validate before the thread exists, so a rejected email leaves nothing behind.
@@ -387,7 +389,8 @@ export class DemoRepository implements CRMRepository {
     this.store.mail.messages.push(message);
   }
 
-  private summarize(thread: DemoThread): ThreadSummary {
+  private summarize(thread: DemoThread, readable?: ReadonlySet<string>): ThreadSummary {
+    const mine = readable ?? this.mailAccess().readable;
     const messages = this.messagesOf(thread.id);
     const latest = messages[messages.length - 1];
     const participants = new Map<string, EmailAddress>();
@@ -408,6 +411,8 @@ export class DemoRepository implements CRMRepository {
       clientId: thread.clientId,
       linkSource: thread.linkSource,
       mailboxIds: [...thread.mailboxIds],
+      // Folders come from your own copies only.
+      labels: thread.mailboxIds.some(id => mine.has(id)) ? [...thread.labels] : [],
     };
   }
 

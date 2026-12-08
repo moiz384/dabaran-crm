@@ -3210,3 +3210,22 @@
 .replyBox .attachments {
   margin-top: 10px;
 }
+
+/* ── Inbox: Mail and Projects sections in the folder column ── */
+.folderSection {
+  margin: 14px 8px 6px !important;
+  font-size: 10px !important;
+  font-weight: 800;
+  letter-spacing: 0.075em;
+  text-transform: uppercase;
+  color: #8a97aa;
+}
+
+.folderSection:first-child {
+  margin-top: 0 !important;
+}
+
+.folderList .fieldSearch {
+  margin: 0 0 6px;
+  flex: none;
+}
