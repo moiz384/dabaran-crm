@@ -189,15 +189,15 @@ const toMessage = (r: Row): EmailMessage => ({
     mimeType: a.mime_type,
     sizeBytes: Number(a.size_bytes) || 0,
     inline: a.is_inline === true,
+    contentId: a.content_id ?? null,
   })),
 });
 
 /** How many conversations the inbox loads at once. */
 const INBOX_LIMIT = 300;
 
-/** Sending goes through the Gmail API, which is connected in a later step. */
-const SENDING_OFF =
-  'Sending from the CRM turns on once the Gmail connection is set up. Reply from Gmail for now.';
+/** Live sending goes through the Gmail API in routes/inbox.ts, not through this repository. */
+const SENDING_OFF = 'Sending needs the Gmail connection on the API server.';
 
 /** Supabase returns `{ data, error }` instead of throwing; this turns errors into exceptions. */
 function check<T>(result: { data: T; error: { message: string } | null }): T {
@@ -482,6 +482,30 @@ export class SupabaseRepository implements CRMRepository {
     const row = check(thread) as Row | null;
     if (!row) throw new HttpError(404, 'Conversation not found');
     return { thread: toThread(row), messages: ((check(messages) ?? []) as Row[]).map(toMessage) };
+  }
+
+  async myMailboxes(): Promise<Mailbox[]> {
+    return ((check(await this.db.rpc('my_mailboxes')) ?? []) as Row[]).map(toMailbox);
+  }
+
+  /** Row Level Security only returns it if the member may read the message. */
+  async attachmentSource(attachmentId: string) {
+    const row = check(
+      await this.db
+        .from('email_attachments')
+        .select('filename, mime_type, gmail_message_id, gmail_part_id, mailboxes(address)')
+        .eq('id', attachmentId)
+        .maybeSingle(),
+    ) as Row | null;
+    if (!row) return null;
+    const box = Array.isArray(row.mailboxes) ? row.mailboxes[0] : row.mailboxes;
+    return {
+      filename: row.filename || 'attachment',
+      mimeType: row.mime_type || 'application/octet-stream',
+      mailboxAddress: box?.address ?? null,
+      gmailMessageId: row.gmail_message_id ?? null,
+      partId: row.gmail_part_id ?? null,
+    };
   }
 
   async markThreadRead(threadId: string): Promise<void> {

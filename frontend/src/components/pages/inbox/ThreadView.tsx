@@ -8,6 +8,7 @@ import {
   validateOutgoingEmail,
   type CRMState,
   type EmailAddress,
+  type EmailAttachment,
   type EmailMessage,
   type Mailbox,
   type ReplyInput,
@@ -17,7 +18,9 @@ import { findMember } from '@/lib/selectors';
 import { Avatar, Button } from '@/components/ui';
 import { fileSize, fullTime, threadLabel } from './inboxFormat';
 import { MessageBody } from './MessageBody';
+import { AttachmentChips } from './AttachmentChips';
 import { RichEditor } from './RichEditor';
+import { useAttachments } from './useAttachments';
 import styles from '@/styles/CRM.module.css';
 
 const list = (addresses: EmailAddress[]) => addresses.map(addressLabel).join(', ');
@@ -31,6 +34,8 @@ export function ThreadView({
   onBack,
   onLink,
   onReply,
+  onDownload,
+  loadImage,
 }: {
   state: CRMState;
   open: ThreadResponse;
@@ -40,6 +45,9 @@ export function ThreadView({
   onBack: () => void;
   onLink: () => void;
   onReply: (input: ReplyInput, fromAddress: string) => Promise<boolean>;
+  onDownload: (attachment: EmailAttachment) => void;
+  /** Fetches an image shown inside an email (cid:), or null. */
+  loadImage: (attachmentId: string) => Promise<Blob | null>;
 }) {
   const { thread, messages } = open;
   const label = threadLabel(state, thread);
@@ -82,6 +90,8 @@ export function ThreadView({
               state={state}
               message={m}
               open={isOpen}
+              onDownload={onDownload}
+              loadImage={loadImage}
               onToggle={
                 isLatest
                   ? undefined
@@ -115,11 +125,15 @@ function MessageItem({
   message: m,
   open,
   onToggle,
+  onDownload,
+  loadImage,
 }: {
   state: CRMState;
   message: EmailMessage;
   open: boolean;
   onToggle?: () => void;
+  onDownload: (attachment: EmailAttachment) => void;
+  loadImage: (attachmentId: string) => Promise<Blob | null>;
 }) {
   const sender = findMember(state, m.sentById);
   const head = (
@@ -160,21 +174,28 @@ function MessageItem({
             {m.cc.length > 0 && <> · Cc {list(m.cc)}</>}
             {sender && <> · Sent from the CRM by {sender.name}</>}
           </p>
-          <MessageBody html={m.html} text={m.text} />
+          <MessageBody
+            html={m.html}
+            text={m.text}
+            inline={m.attachments.filter(a => a.contentId)}
+            loadImage={loadImage}
+          />
           {m.attachments.some(a => !a.inline) && (
             <div className={styles.attachments}>
               {m.attachments
                 .filter(a => !a.inline)
                 .map(a => (
-                  <span
+                  <button
+                    type="button"
                     key={a.id}
-                    className={styles.attachment}
-                    title="Opening attachments arrives with the Gmail connection"
+                    className={`${styles.attachment} ${styles.attachmentLink}`}
+                    title={`Download ${a.filename}`}
+                    onClick={() => onDownload(a)}
                   >
                     <Paperclip size={14} />
                     <span>{a.filename}</span>
                     <small>{fileSize(a.sizeBytes)}</small>
-                  </span>
+                  </button>
                 ))}
             </div>
           )}
@@ -217,6 +238,7 @@ function ReplyBox({
     [messages, mailbox, replyAll],
   );
   const canWrite = sendingEnabled && Boolean(mailbox);
+  const files = useAttachments();
 
   const send = async () => {
     if (!mailbox) return;
@@ -235,11 +257,13 @@ function ReplyBox({
     }
     setProblem('');
     setSending(true);
-    const sent = await onReply({ mailboxId, html, replyAll }, mailbox.address);
+    const attachments = await files.toPayload();
+    const sent = await onReply({ mailboxId, html, replyAll, attachments }, mailbox.address);
     setSending(false);
     if (sent) {
       setSentOnce(true);
       setResetKey(k => k + 1);
+      files.clear();
     }
   };
 
@@ -295,7 +319,9 @@ function ReplyBox({
         disabled={!canWrite || sending}
         resetKey={resetKey}
         onChange={setHtml}
+        onAttach={files.open}
       />
+      <AttachmentChips attachments={files} />
       {!sendingEnabled && (
         <p className={styles.noteBox}>
           Sending from the CRM turns on once the Gmail connection is set up. Reply from Gmail for

@@ -383,6 +383,47 @@ describe('demo mode API', () => {
       await call('POST', '/api/demo/reset');
     });
 
+    test('attachments: names kept in demo, size limit enforced, demo files have no content', async () => {
+      await call('POST', '/api/demo/reset');
+      const file = {
+        filename: 'brief.pdf',
+        mimeType: 'application/pdf',
+        data: Buffer.from('%PDF').toString('base64'),
+      };
+      const sent = await call<ThreadResponse>('POST', '/api/inbox/threads/thread-1/reply', 'pm-1', {
+        mailboxId: 'mb-projects',
+        html: '<p>Attached</p>',
+        attachments: [file],
+      });
+      assert.equal(sent.status, 201);
+      const last = sent.body.messages[sent.body.messages.length - 1];
+      assert.deepEqual(
+        last.attachments.map(a => [a.filename, a.sizeBytes]),
+        [['brief.pdf', 4]],
+      );
+
+      const big = { ...file, data: Buffer.alloc(3 * 1024 * 1024 + 1).toString('base64') };
+      const tooBig = await call<ErrorResponse>(
+        'POST',
+        '/api/inbox/threads/thread-1/reply',
+        'pm-1',
+        {
+          mailboxId: 'mb-projects',
+          html: '<p>Big</p>',
+          attachments: [big],
+        },
+      );
+      assert.equal(tooBig.status, 400);
+      assert.match(tooBig.body.error, /3 MB/);
+
+      const download = await call<ErrorResponse>('GET', '/api/inbox/attachments/att-1', 'pm-1');
+      assert.equal(download.status, 404);
+      assert.match(download.body.error, /demo mode/);
+      // Not readable → looks missing.
+      assert.equal((await call('GET', '/api/inbox/attachments/att-1', 'prod-9')).status, 401);
+      await call('POST', '/api/demo/reset');
+    });
+
     test('compose starts a linked conversation', async () => {
       await call('POST', '/api/demo/reset');
       const sent = await call<ThreadResponse>('POST', '/api/inbox/compose', 'pm-1', {

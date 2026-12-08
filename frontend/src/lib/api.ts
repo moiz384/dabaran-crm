@@ -165,6 +165,23 @@ export function createApiClient(getDemoPersona: () => string) {
 
     composeEmail: (input: ComposeInput) => request<ThreadResponse>('POST', '/inbox/compose', input),
 
+    /** An attachment's file (fetched from Gmail by the API). */
+    downloadAttachment: async (attachmentId: string): Promise<Blob> => {
+      let res: Response;
+      try {
+        res = await fetch(`/api/inbox/attachments/${encodeURIComponent(attachmentId)}`, {
+          headers: await authHeaders(getDemoPersona()),
+        });
+      } catch {
+        throw new ApiError(0, 'Cannot reach the API server. Check your connection.');
+      }
+      if (!res.ok) {
+        const data = (await res.json().catch(() => null)) as ErrorResponse | null;
+        throw new ApiError(res.status, data?.error ?? `Download failed (HTTP ${res.status})`);
+      }
+      return res.blob();
+    },
+
     resetDemo: () => request<OkResponse>('POST', '/demo/reset'),
   };
 }

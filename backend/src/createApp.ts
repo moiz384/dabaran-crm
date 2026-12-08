@@ -29,6 +29,8 @@ import { workspaceRoutes } from './routes/workspace';
 export function createApp(config: AppConfig) {
   const app = express();
   app.disable('x-powered-by');
+  // Emails with attachments are bigger (Vercel accepts up to 4.5 MB per request).
+  app.use('/api/inbox', express.json({ limit: '4500kb' }));
   app.use(express.json({ limit: '100kb' }));
 
   const demoStore = config.demoMode ? createDemoStore() : null;

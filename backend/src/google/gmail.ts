@@ -42,7 +42,10 @@ export function gmailClient(token: string, fetchImpl: Fetch = fetch) {
       ...init,
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       // A stuck request must not use up the whole run (functions are cut off at 60 s).
-      signal: AbortSignal.timeout(10_000),
+      // Sending and attachments move more data, so they get longer.
+      signal: AbortSignal.timeout(
+        init.method === 'POST' || path.includes('/attachments/') ? 30_000 : 10_000,
+      ),
     });
     if (res.status === 404) return null;
     // Per-user rate limits: wait and retry a couple of times.
@@ -96,6 +99,19 @@ export function gmailClient(token: string, fetchImpl: Fetch = fetch) {
       if (body === null) throw new HistoryExpiredError('Gmail history expired');
       return body;
     },
+
+    /** Sends a raw email; `threadId` keeps it in that Gmail conversation. */
+    send: async (raw: string, threadId?: string) =>
+      (await call<{ id: string; threadId: string }>('/messages/send', {
+        method: 'POST',
+        body: JSON.stringify(threadId ? { raw, threadId } : { raw }),
+      }))!,
+
+    /** An attachment's bytes (base64url in `data`). */
+    getAttachment: async (messageId: string, attachmentId: string) =>
+      call<{ data: string; size: number }>(
+        `/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}`,
+      ),
 
     markRead: async (ids: string[]) => {
       await call('/messages/batchModify', {

@@ -1,17 +1,32 @@
 import { Router } from 'express';
-import type {
-  ComposeInput,
-  InboxResponse,
-  OkResponse,
-  ReplyInput,
-  ThreadResponse,
+import {
+  emailDomain,
+  replyRecipients,
+  replySubject,
+  validateOutgoingAttachments,
+  validateOutgoingEmail,
+  type ComposeInput,
+  type EmailAddress,
+  type InboxResponse,
+  type OkResponse,
+  type ReplyInput,
+  type ThreadResponse,
 } from '@dabaran/shared';
 import { repo } from '../http/auth';
-import { asBody, optionalBoolean, optionalString, requiredString, stringList } from '../http/body';
+import {
+  asBody,
+  attachmentList,
+  optionalBoolean,
+  optionalString,
+  requiredString,
+  stringList,
+} from '../http/body';
 import { HttpError } from '../http/errors';
 import type { AppConfig } from '../config';
 import type { GoogleAuth } from '../google/auth';
+import { fetchAttachment, replyContext, sendThroughGmail } from '../google/mailSend';
 import { loadBodies } from '../google/mailSync';
+import { sanitizeComposedHtml } from '../mail/sanitize';
 import { BUDGET, mailContext } from './mail';
 
 /** Shared inbox (Figma W24–W26). Each person only gets the conversations they may read. */
@@ -19,9 +34,38 @@ export function inboxRoutes(config: AppConfig, auth: GoogleAuth | null) {
   const inboxRoutes = Router();
 
   /** GET /api/inbox — conversations (newest first) and the connected mailboxes. */
-  inboxRoutes.get('/inbox', async (_req, res) => {
+  inboxRoutes.get('/inbox', async (req, res) => {
     const body: InboxResponse = await repo(res).loadInbox();
+    // Live sending needs the Google connection and the server's database key.
+    if (!config.demoMode) body.sendingEnabled = Boolean(mailContext(config, auth, req, 0));
     res.json(body);
+  });
+
+  /** GET /api/inbox/attachments/:attachmentId — the file, fetched from Gmail. */
+  inboxRoutes.get('/inbox/attachments/:attachmentId', async (req, res) => {
+    // Found as the signed-in person only if they may read the message.
+    const source = await repo(res).attachmentSource(req.params.attachmentId);
+    if (!source) throw new HttpError(404, 'Attachment not found');
+    const ctx = mailContext(config, auth, req, BUDGET.bodies);
+    if (!ctx || !source.mailboxAddress || !source.gmailMessageId || !source.partId) {
+      throw new HttpError(404, 'This attachment has no file content (demo mode).');
+    }
+    const file = await fetchAttachment(ctx, {
+      mailboxAddress: source.mailboxAddress,
+      gmailMessageId: source.gmailMessageId,
+      partId: source.partId,
+    });
+    if (!file) throw new HttpError(404, 'Gmail no longer has this attachment');
+    res.setHeader('Content-Type', source.mimeType);
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename*=UTF-8''${encodeURIComponent(source.filename)}`,
+    );
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    // Shown inside the sandboxed email frame or downloaded: never run as a page of ours.
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(file);
   });
 
   /** GET /api/inbox/threads/:threadId — one conversation with every message. */
@@ -52,19 +96,66 @@ export function inboxRoutes(config: AppConfig, auth: GoogleAuth | null) {
     res.json(response);
   });
 
-  /** POST /api/inbox/threads/:threadId/reply */
+  /**
+   * POST /api/inbox/threads/:threadId/reply — sends through Gmail as the chosen mailbox (live),
+   * or records it in memory (demo).
+   */
   inboxRoutes.post('/inbox/threads/:threadId/reply', async (req, res) => {
     const body = asBody(req.body);
     const input: ReplyInput = {
       mailboxId: requiredString(body, 'mailboxId'),
       html: requiredString(body, 'html'),
       replyAll: optionalBoolean(body, 'replyAll') ?? false,
+      attachments: attachmentList(body),
     };
-    const response: ThreadResponse = await repo(res).replyToThread(req.params.threadId, input);
+    const repository = repo(res);
+    const ctx = mailContext(config, auth, req, BUDGET.send);
+    if (!ctx) {
+      res.status(201).json(await repository.replyToThread(req.params.threadId, input));
+      return;
+    }
+
+    // Reading it as the signed-in person proves they may see it.
+    const open = await repository.loadThread(req.params.threadId);
+    const mailboxes = await repository.myMailboxes();
+    const mailbox = mailboxes.find(m => m.id === input.mailboxId);
+    if (!mailbox) throw new HttpError(400, 'Mailbox not found');
+    const { to, cc } = replyRecipients(open.messages, mailbox.address, input.replyAll === true);
+    const html = sanitizeComposedHtml(input.html);
+    const subject = replySubject(open.messages[open.messages.length - 1]?.subject ?? '');
+    validateOutgoingEmail({
+      mailbox,
+      to: to.map(a => a.email),
+      cc: cc.map(a => a.email),
+      html,
+      subject,
+      internalDomains: mailboxes.map(m => emailDomain(m.address)),
+    });
+    validateOutgoingAttachments(input.attachments ?? []);
+
+    // The quote needs the answered email's body.
+    await loadBodies(ctx, req.params.threadId);
+    const { answering, gmailThreadId } = await replyContext(
+      ctx.db,
+      req.params.threadId,
+      mailbox.id,
+    );
+    const threadId = await sendThroughGmail(ctx, {
+      mailbox,
+      to,
+      cc,
+      subject,
+      html,
+      answering,
+      gmailThreadId,
+      attachments: input.attachments ?? [],
+      sentBy: repository.actorId,
+    });
+    const response: ThreadResponse = await repository.loadThread(threadId);
     res.status(201).json(response);
   });
 
-  /** POST /api/inbox/compose — a new conversation. */
+  /** POST /api/inbox/compose — a new conversation, sent through Gmail (live). */
   inboxRoutes.post('/inbox/compose', async (req, res) => {
     const body = asBody(req.body);
     const input: ComposeInput = {
@@ -74,8 +165,45 @@ export function inboxRoutes(config: AppConfig, auth: GoogleAuth | null) {
       subject: requiredString(body, 'subject'),
       html: requiredString(body, 'html'),
       projectId: optionalString(body, 'projectId') ?? null,
+      attachments: attachmentList(body),
     };
-    const response: ThreadResponse = await repo(res).composeEmail(input);
+    const repository = repo(res);
+    const ctx = mailContext(config, auth, req, BUDGET.send);
+    if (!ctx) {
+      res.status(201).json(await repository.composeEmail(input));
+      return;
+    }
+
+    const mailboxes = await repository.myMailboxes();
+    const mailbox = mailboxes.find(m => m.id === input.mailboxId);
+    if (!mailbox) throw new HttpError(400, 'Mailbox not found');
+    const asAddress = (email: string): EmailAddress => ({ name: '', email: email.trim() });
+    const to = input.to.map(asAddress);
+    const cc = (input.cc ?? []).map(asAddress);
+    const html = sanitizeComposedHtml(input.html);
+    const subject = input.subject.trim();
+    validateOutgoingEmail({
+      mailbox,
+      to: to.map(a => a.email),
+      cc: cc.map(a => a.email),
+      html,
+      subject,
+      internalDomains: mailboxes.map(m => emailDomain(m.address)),
+    });
+    validateOutgoingAttachments(input.attachments ?? []);
+
+    const threadId = await sendThroughGmail(ctx, {
+      mailbox,
+      to,
+      cc,
+      subject,
+      html,
+      attachments: input.attachments ?? [],
+      sentBy: repository.actorId,
+    });
+    const response: ThreadResponse = input.projectId
+      ? await repository.linkThread(threadId, input.projectId)
+      : await repository.loadThread(threadId);
     res.status(201).json(response);
   });
 

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { EmailAttachment } from '@dabaran/shared';
 import styles from '@/styles/CRM.module.css';
 
 /**
@@ -7,7 +8,7 @@ import styles from '@/styles/CRM.module.css';
  * (The API has already removed scripts and unsafe links; this is the second layer.)
  */
 const SECURITY =
-  "default-src 'none'; img-src https: data:; style-src 'unsafe-inline' https:; font-src https: data:";
+  "default-src 'none'; img-src https: data: blob:; style-src 'unsafe-inline' https:; font-src https: data:";
 
 const frameDocument = (html: string) => `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${SECURITY}">
@@ -22,10 +23,52 @@ const frameDocument = (html: string) => `<!doctype html><html><head><meta charse
   blockquote { margin: 0 0 0 4px; padding-left: 12px; border-left: 2px solid #dfe5ee; color: #65738b; }
 </style></head><body>${html}</body></html>`;
 
-/** One email's content, with its original formatting. Plain-text mail is shown as text. */
-export function MessageBody({ html, text }: { html: string; text: string }) {
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * One email's content, with its original formatting. Plain-text mail is shown as text.
+ * Images the email refers to as cid:… (logos, signatures) are fetched and shown in place.
+ */
+export function MessageBody({
+  html: original,
+  text,
+  inline = [],
+  loadImage,
+}: {
+  html: string;
+  text: string;
+  inline?: EmailAttachment[];
+  loadImage?: (attachmentId: string) => Promise<Blob | null>;
+}) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(80);
+  const [html, setHtml] = useState(original);
+
+  useEffect(() => {
+    setHtml(original);
+    const wanted = inline.filter(a => a.contentId && original.includes(`cid:${a.contentId}`));
+    if (!loadImage || !wanted.length) return;
+    let live = true;
+    const urls: string[] = [];
+    void Promise.all(wanted.map(async a => [a.contentId!, await loadImage(a.id)] as const)).then(
+      found => {
+        if (!live) return;
+        let next = original;
+        for (const [cid, blob] of found) {
+          if (!blob) continue;
+          const url = URL.createObjectURL(blob);
+          urls.push(url);
+          next = next.replace(new RegExp(`cid:${escapeRegExp(cid)}`, 'g'), url);
+        }
+        setHtml(next);
+      },
+    );
+    return () => {
+      live = false;
+      urls.forEach(u => URL.revokeObjectURL(u));
+    };
+    // Re-run only when the message itself changes.
+  }, [original]);
 
   useEffect(() => {
     const iframe = frame.current;

@@ -18,6 +18,8 @@ import {
   htmlToText,
   replyRecipients,
   replySubject,
+  base64Bytes,
+  validateOutgoingAttachments,
   ROLE_LABEL,
   validateOutgoingEmail,
   type AssignPMResponse,
@@ -31,6 +33,7 @@ import {
   type EmailMessage,
   type InboxResponse,
   type Mailbox,
+  type OutgoingAttachment,
   type Member,
   type MemberUpdate,
   type ProjectInput,
@@ -244,7 +247,7 @@ export class DemoRepository implements CRMRepository {
     const earlier = this.messagesOf(thread.id);
     const { to, cc } = replyRecipients(earlier, mailbox.address, input.replyAll === true);
     const subject = replySubject(earlier[earlier.length - 1]?.subject ?? '');
-    this.send(thread, mailbox, to, cc, subject, input.html);
+    this.send(thread, mailbox, to, cc, subject, input.html, input.attachments ?? []);
     thread.unread = false;
     if (!thread.mailboxIds.includes(mailbox.id)) thread.mailboxIds.push(mailbox.id);
     return this.threadResponse(thread);
@@ -273,9 +276,32 @@ export class DemoRepository implements CRMRepository {
       (input.cc ?? []).map(asAddress),
       input.subject.trim(),
       input.html,
+      input.attachments ?? [],
     );
     this.store.mail.threads.push(thread);
     return this.threadResponse(thread);
+  }
+
+  async myMailboxes(): Promise<Mailbox[]> {
+    return this.mailAccess().mailboxes;
+  }
+
+  async attachmentSource(attachmentId: string) {
+    const { readable } = this.mailAccess();
+    for (const m of this.store.mail.messages) {
+      const a = m.attachments.find(x => x.id === attachmentId);
+      const thread = this.store.mail.threads.find(t => t.id === m.threadId);
+      if (a && thread && canReadThread(thread, readable)) {
+        return {
+          filename: a.filename,
+          mimeType: a.mimeType,
+          mailboxAddress: null,
+          gmailMessageId: null,
+          partId: null,
+        };
+      }
+    }
+    return null;
   }
 
   /** The member's view of the mailboxes, and which ones they may read. */
@@ -324,6 +350,7 @@ export class DemoRepository implements CRMRepository {
     cc: EmailAddress[],
     subject: string,
     rawHtml: string,
+    files: OutgoingAttachment[] = [],
   ) {
     const html = sanitizeComposedHtml(rawHtml);
     validateOutgoingEmail({
@@ -334,6 +361,7 @@ export class DemoRepository implements CRMRepository {
       subject,
       internalDomains: this.store.mail.mailboxes.map(m => emailDomain(m.address)),
     });
+    validateOutgoingAttachments(files);
     const message: EmailMessage = {
       id: `msg-${Date.now()}-${this.store.mail.messages.length + 1}`,
       threadId: thread.id,
@@ -346,7 +374,15 @@ export class DemoRepository implements CRMRepository {
       text: htmlToText(html),
       direction: 'outbound',
       sentById: this.actorId,
-      attachments: [],
+      // Demo mode keeps only the file names; nothing is delivered or stored.
+      attachments: files.map((f, i) => ({
+        id: `att-${Date.now()}-${i}`,
+        filename: f.filename,
+        mimeType: f.mimeType,
+        sizeBytes: base64Bytes(f.data),
+        inline: false,
+        contentId: null,
+      })),
     };
     this.store.mail.messages.push(message);
   }

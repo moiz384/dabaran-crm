@@ -63,3 +63,21 @@ export function stringList(body: Body, key: string): string[] {
   }
   return value as string[];
 }
+
+/** Files attached in the CRM editor: [{ filename, mimeType, data (base64) }]. */
+export function attachmentList(
+  body: Body,
+  key = 'attachments',
+): { filename: string; mimeType: string; data: string }[] {
+  const value = body[key];
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) throw new HttpError(400, `"${key}" must be a list`);
+  return value.map(item => {
+    const a = asBody(item);
+    return {
+      filename: requiredString(a, 'filename'),
+      mimeType: optionalString(a, 'mimeType') || 'application/octet-stream',
+      data: requiredString(a, 'data'),
+    };
+  });
+}

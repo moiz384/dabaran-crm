@@ -10,7 +10,9 @@ import {
 } from '@dabaran/shared';
 import { projectTitle } from '@/lib/selectors';
 import { Button, Modal } from '@/components/ui';
+import { AttachmentChips } from './AttachmentChips';
 import { RichEditor } from './RichEditor';
+import { useAttachments } from './useAttachments';
 import styles from '@/styles/CRM.module.css';
 
 /** A new email from one of the member's mailboxes, optionally linked to a project. */
@@ -39,6 +41,7 @@ export function ComposeModal({
   const [sending, setSending] = useState(false);
 
   const mailbox = sendable.find(m => m.id === mailboxId);
+  const files = useAttachments();
 
   const send = async () => {
     if (!mailbox) return;
@@ -65,6 +68,7 @@ export function ComposeModal({
     }
     setProblem('');
     setSending(true);
+    input.attachments = await files.toPayload();
     const sent = await onSend(input, mailbox.address);
     setSending(false);
     if (sent) onClose();
@@ -120,7 +124,9 @@ export function ComposeModal({
           placeholder="Write your email with formatting and links…"
           resetKey={0}
           onChange={setHtml}
+          onAttach={files.open}
         />
+        <AttachmentChips attachments={files} />
         {problem && (
           <p className={styles.formError} role="alert">
             {problem}

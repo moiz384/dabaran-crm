@@ -62,6 +62,38 @@ export interface EmailAttachment {
   sizeBytes: number;
   /** Inline images (shown inside the message), as opposed to files to download. */
   inline: boolean;
+  /** For inline images: the id the HTML refers to as cid:<contentId>. */
+  contentId: string | null;
+}
+
+/** A file attached in the CRM editor (base64 content). */
+export interface OutgoingAttachment {
+  filename: string;
+  mimeType: string;
+  /** Base64 file content. */
+  data: string;
+}
+
+/**
+ * Attachments sent from the CRM: total size limit. The whole request must stay under the
+ * hosting provider's 4.5 MB request limit, and base64 adds a third.
+ */
+export const OUTGOING_ATTACHMENTS_MAX_BYTES = 3 * 1024 * 1024;
+export const OUTGOING_ATTACHMENTS_MAX_FILES = 10;
+
+/** Bytes in a base64 string. */
+export const base64Bytes = (data: string) => Math.floor((data.replace(/=+$/, '').length * 3) / 4);
+
+/** Throws a message the user can act on when attachments can't be sent. */
+export function validateOutgoingAttachments(files: OutgoingAttachment[]): void {
+  if (files.length > OUTGOING_ATTACHMENTS_MAX_FILES) {
+    throw new Error(`Attach at most ${OUTGOING_ATTACHMENTS_MAX_FILES} files`);
+  }
+  const total = files.reduce((n, f) => n + base64Bytes(f.data), 0);
+  if (total > OUTGOING_ATTACHMENTS_MAX_BYTES) {
+    throw new Error('Attachments can be up to 3 MB in total. Send bigger files as a link.');
+  }
+  if (files.some(f => !f.filename.trim())) throw new Error('Every attachment needs a file name');
 }
 
 export interface EmailMessage {
@@ -91,6 +123,7 @@ export interface ReplyInput {
   html: string;
   /** Also reply to everyone else on the latest message. */
   replyAll?: boolean;
+  attachments?: OutgoingAttachment[];
 }
 
 export interface ComposeInput {
@@ -101,6 +134,7 @@ export interface ComposeInput {
   html: string;
   /** Link the new conversation to this project straight away. */
   projectId?: string | null;
+  attachments?: OutgoingAttachment[];
 }
 
 /** Largest message body the CRM editor may send. */

@@ -17,7 +17,17 @@ import type {
   TaskInput,
   TaskStatus,
   ThreadResponse,
+  Mailbox,
 } from '@dabaran/shared';
+
+export interface AttachmentSource {
+  filename: string;
+  mimeType: string;
+  /** null in demo mode (no file content). */
+  mailboxAddress: string | null;
+  gmailMessageId: string | null;
+  partId: string | null;
+}
 
 /**
  * Everything the API can do with CRM data, on behalf of ONE signed-in member (`actorId`).
@@ -61,6 +71,10 @@ export interface CRMRepository {
   /** Link to a project (its client comes along), or unlink with null. */
   linkThread(threadId: string, projectId: string | null): Promise<ThreadResponse>;
   replyToThread(threadId: string, input: ReplyInput): Promise<ThreadResponse>;
+  /** The connected mailboxes, with what this member may do with each. */
+  myMailboxes(): Promise<Mailbox[]>;
+  /** Where an attachment can be fetched from, or null if missing or not readable. */
+  attachmentSource(attachmentId: string): Promise<AttachmentSource | null>;
   composeEmail(input: ComposeInput): Promise<ThreadResponse>;
 
   /** Store the member's profile photo (already validated) and return its public URL. */

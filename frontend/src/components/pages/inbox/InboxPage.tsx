@@ -12,6 +12,7 @@ import {
   addressLabel,
   type ComposeInput,
   type CRMState,
+  type EmailAttachment,
   type InboxResponse,
   type ReplyInput,
   type ThreadResponse,
@@ -196,6 +197,20 @@ export function InboxPage({ state, inbox }: { state: CRMState; inbox: InboxActio
     return true;
   };
 
+  /** Saves an attachment with its own file name. */
+  const download = async (attachment: EmailAttachment) => {
+    const blob = await inbox.attachment(attachment.id);
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = attachment.filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  };
+
   const link = async (projectId: string | null) => {
     if (!open) return;
     const project = projectId ? state.projects.find(p => p.id === projectId) : undefined;
@@ -360,6 +375,8 @@ export function InboxPage({ state, inbox }: { state: CRMState; inbox: InboxActio
               }}
               onLink={() => setLinking(true)}
               onReply={reply}
+              onDownload={download}
+              loadImage={inbox.inlineImage}
             />
           ) : (
             <div className={styles.mailEmpty}>

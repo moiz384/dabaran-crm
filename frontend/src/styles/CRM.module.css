@@ -3179,3 +3179,34 @@
     gap: 10px;
   }
 }
+
+/* ── Inbox: attachments you can open, and remove from an outgoing email ── */
+.attachmentLink {
+  cursor: pointer;
+  font: inherit;
+}
+
+.attachmentLink:hover {
+  border-color: #c9c2f6 !important;
+  background: #f6f4ff !important;
+  color: #5444d3 !important;
+}
+
+.chipRemove {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-left: 2px;
+  border-radius: 50% !important;
+  color: #8894a7 !important;
+}
+
+.chipRemove:hover {
+  background: #eceaff !important;
+  color: #b14459 !important;
+}
+
+.replyBox .attachments {
+  margin-top: 10px;
+}

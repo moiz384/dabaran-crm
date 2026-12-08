@@ -224,6 +224,10 @@ export function useCRM() {
     /** Shared inbox. Each returns null on failure (the error is shown in the banner). */
     inbox: {
       load: () => act(() => api.getInbox()),
+      /** An attachment's file, or null (the reason is shown in the banner). */
+      attachment: (attachmentId: string) => act(() => api.downloadAttachment(attachmentId)),
+      /** For images inside emails: quiet, a missing image isn't worth a banner. */
+      inlineImage: (attachmentId: string) => api.downloadAttachment(attachmentId).catch(() => null),
       /** Quiet: checking for new mail shouldn't raise a banner. */
       refresh: () => api.refreshInbox().catch(() => null),
       loadThread: (threadId: string) => act(() => api.getThread(threadId)),

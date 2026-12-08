@@ -26,6 +26,7 @@ export const BUDGET = {
   refresh: 30_000,
   adminSync: 30_000,
   bodies: 20_000,
+  send: 60_000,
   // Scheduled runs come straight from Vercel: up to ~4 of the 5 minutes between runs.
   cron: 240_000,
 };

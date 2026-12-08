@@ -15,12 +15,15 @@ export function RichEditor({
   disabled = false,
   resetKey,
   onChange,
+  onAttach,
 }: {
   label: string;
   placeholder: string;
   disabled?: boolean;
   resetKey: number;
   onChange: (html: string) => void;
+  /** Opens the file picker; without it the Attach button is off. */
+  onAttach?: () => void;
 }) {
   const area = useRef<HTMLDivElement>(null);
 
@@ -58,12 +61,12 @@ export function RichEditor({
     }
   };
 
-  const tool = (title: string, icon: ReactNode, run: () => void) => (
+  const tool = (title: string, icon: ReactNode, run: () => void, off = false) => (
     <button
       type="button"
       title={title}
       aria-label={title}
-      disabled={disabled}
+      disabled={disabled || off}
       // Keep the text selection while clicking the toolbar.
       onMouseDown={e => e.preventDefault()}
       onClick={run}
@@ -97,14 +100,12 @@ export function RichEditor({
         {tool('Underline', <Underline size={15} />, () => format('underline'))}
         {tool('Bulleted list', <List size={15} />, () => format('insertUnorderedList'))}
         {tool('Link', <Link2 size={15} />, addLink)}
-        <button
-          type="button"
-          disabled
-          title="Attachments arrive with the Gmail connection"
-          aria-label="Attach a file (coming with the Gmail connection)"
-        >
-          <Paperclip size={15} />
-        </button>
+        {tool(
+          'Attach files (up to 3 MB in total)',
+          <Paperclip size={15} />,
+          () => onAttach?.(),
+          !onAttach,
+        )}
       </div>
     </div>
   );
