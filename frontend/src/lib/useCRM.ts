@@ -213,9 +213,19 @@ export function useCRM() {
     syncDirectory: (apply: boolean) =>
       act(() => api.directorySync(apply), apply ? 'Staff synced from Google Workspace' : undefined),
 
+    /** Admin only: Gmail mailboxes (Integrations page). */
+    mailboxes: {
+      list: () => act(() => api.listMailboxes()),
+      sync: () => act(() => api.syncMailboxes()),
+      add: (address: string, displayName: string) =>
+        act(() => api.addMailbox(address, displayName), `${address} added`),
+    },
+
     /** Shared inbox. Each returns null on failure (the error is shown in the banner). */
     inbox: {
       load: () => act(() => api.getInbox()),
+      /** Quiet: checking for new mail shouldn't raise a banner. */
+      refresh: () => api.refreshInbox().catch(() => null),
       loadThread: (threadId: string) => act(() => api.getThread(threadId)),
       /** Quiet: a failure to mark read isn't worth a banner. */
       markRead: (threadId: string) => api.markThreadRead(threadId).catch(() => null),

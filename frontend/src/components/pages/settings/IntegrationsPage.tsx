@@ -1,28 +1,49 @@
 import { useState } from 'react';
 import { CheckCircle2, PlugZap, RefreshCw, ShieldCheck, XCircle } from 'lucide-react';
-import type { GoogleStatusResponse } from '@dabaran/shared';
+import type { GoogleStatusResponse, MailboxesResponse } from '@dabaran/shared';
 import { Button, Card, PageHeading, Pill } from '@/components/ui';
+import { MailboxesCard } from './MailboxesCard';
 import styles from '@/styles/CRM.module.css';
 
-/** Static list for now — none of these services are connected yet (see README). */
+/** Connection status of each outside service (see README "Connected-service status"). */
 const INTEGRATIONS = [
   {
     name: 'Google Workspace · dabaran.com',
-    description: 'Staff directory, client emails and sending',
+    description: 'Staff directory, roles from CRM groups, and Gmail',
+    status: 'Connected',
+    tone: 'Active',
   },
-  { name: 'Google Workspace · kinetic-flow.com', description: 'Internal staff directory' },
-  { name: 'Fathom', description: 'Meeting notes and summaries' },
+  {
+    name: 'Google Workspace · kinetic-flow.com',
+    description: 'Internal staff directory',
+    status: 'After its migration',
+    tone: 'Planning',
+  },
+  {
+    name: 'Fathom',
+    description: 'Meeting notes and summaries',
+    status: 'Needs connection',
+    tone: 'Planning',
+  },
   {
     name: 'payment.dabaran.com',
     description: 'Verified paid order and recurring-payment intake',
+    status: 'Needs connection',
+    tone: 'Planning',
   },
 ];
 
 /** Admin-only integrations overview (Figma A09). */
 export function IntegrationsPage({
   onTestGoogle,
+  mailboxes,
 }: {
   onTestGoogle: () => Promise<GoogleStatusResponse | null>;
+  mailboxes: {
+    list: () => Promise<MailboxesResponse | null>;
+    sync: () => Promise<MailboxesResponse | null>;
+    add: (address: string, displayName: string) => Promise<MailboxesResponse | null>;
+  };
 }) {
   const [result, setResult] = useState<GoogleStatusResponse | null>(null);
   const [testing, setTesting] = useState(false);
@@ -72,6 +93,8 @@ export function IntegrationsPage({
         )}
       </Card>
 
+      <MailboxesCard onList={mailboxes.list} onSync={mailboxes.sync} onAdd={mailboxes.add} />
+
       <div className={styles.integrationsGrid}>
         {INTEGRATIONS.map(service => (
           <Card key={service.name}>
@@ -82,7 +105,7 @@ export function IntegrationsPage({
               <div>
                 <h2>{service.name}</h2>
                 <p>{service.description}</p>
-                <Pill kind="Planning">Needs connection</Pill>
+                <Pill kind={service.tone}>{service.status}</Pill>
               </div>
             </div>
           </Card>

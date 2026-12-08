@@ -3,8 +3,10 @@ import { emailDomain, type DirectorySyncResponse } from '@dabaran/shared';
 import type { AppConfig } from '../config';
 import type { GoogleAuth } from '../google/auth';
 import { hasBeenSynced, serviceDb, syncDirectory } from '../google/directorySync';
+import { ensureStaffMailboxes, runMailSync } from '../google/mailSync';
 import { HttpError } from '../http/errors';
 import { vercelOidcToken } from './google';
+import { BUDGET, mailContext } from './mail';
 
 /**
  * Scheduled jobs, called by Vercel Cron (see scripts/build-vercel.mjs). Not signed in as anyone:
@@ -17,10 +19,14 @@ export function cronRoutes(config: AppConfig, auth: GoogleAuth | null) {
    * GET /api/cron/directory-sync — daily. Only continues domains an Admin has already synced
    * by hand from People & Roles (so the first sync is always previewed).
    */
-  router.get('/cron/directory-sync', async (req, res) => {
-    if (!config.cronSecret || req.header('authorization') !== `Bearer ${config.cronSecret}`) {
+  const requireCron = (authorization: string | undefined) => {
+    if (!config.cronSecret || authorization !== `Bearer ${config.cronSecret}`) {
       throw new HttpError(401, 'Not a scheduled request');
     }
+  };
+
+  router.get('/cron/directory-sync', async (req, res) => {
+    requireCron(req.header('authorization'));
     if (!auth || config.demoMode)
       throw new HttpError(503, 'The Google connection is not configured');
     const db = serviceDb(config);
@@ -51,6 +57,16 @@ export function cronRoutes(config: AppConfig, auth: GoogleAuth | null) {
       return;
     }
     res.json(body);
+  });
+
+  /** GET /api/cron/mail-sync — daily: connect new staff mailboxes and sync what time allows. */
+  router.get('/cron/mail-sync', async (req, res) => {
+    requireCron(req.header('authorization'));
+    const ctx = mailContext(config, auth, req, BUDGET.cron);
+    if (!ctx) throw new HttpError(503, 'Gmail sync is not configured');
+    await ensureStaffMailboxes(ctx.db, config.googleDirectoryAdmins);
+    const { remaining } = await runMailSync(ctx);
+    res.json({ remaining });
   });
 
   return router;

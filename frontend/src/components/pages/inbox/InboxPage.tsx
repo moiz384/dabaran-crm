@@ -17,6 +17,7 @@ import {
   type ThreadResponse,
   type ThreadSummary,
 } from '@dabaran/shared';
+import { DEMO_MODE } from '@/lib/config';
 import type { CRMController } from '@/lib/useCRM';
 import { projectTitle } from '@/lib/selectors';
 import { Card, PageHeading } from '@/components/ui';
@@ -51,6 +52,7 @@ export function InboxPage({ state, inbox }: { state: CRMState; inbox: InboxActio
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [linking, setLinking] = useState(false);
   const [composing, setComposing] = useState(false);
+  const [checking, setChecking] = useState(false);
   // Ignore slow responses for a conversation the user has already clicked away from.
   const latestRequest = useRef<string | null>(null);
 
@@ -88,12 +90,26 @@ export function InboxPage({ state, inbox }: { state: CRMState; inbox: InboxActio
   );
 
   useEffect(() => {
-    void inbox.load().then(result => {
+    let live = true;
+    void inbox.load().then(async result => {
+      if (!live) return;
       setData(result);
       // On wide screens, open the newest conversation straight away (Figma W24).
       const first = result?.threads[0];
       if (first && window.matchMedia(SIDE_BY_SIDE).matches) void openThread(first.id);
+      if (DEMO_MODE || !result) return;
+      // Then ask Gmail for anything new and quietly update the list.
+      setChecking(true);
+      await inbox.refresh();
+      const fresh = live ? await inbox.load() : null;
+      if (live) {
+        if (fresh) setData(fresh);
+        setChecking(false);
+      }
     });
+    return () => {
+      live = false;
+    };
     // Load once when the page opens.
   }, []);
 
@@ -233,7 +249,10 @@ export function InboxPage({ state, inbox }: { state: CRMState; inbox: InboxActio
         {/* ── Conversations ── */}
         <Card className={styles.inboxThread}>
           <div className={styles.inboxColumnHead}>
-            <h2>Conversations</h2>
+            <h2>
+              Conversations
+              {checking && <small className={styles.checkingMail}> Checking for new mail…</small>}
+            </h2>
             {canCompose && (
               <button type="button" className={styles.textLink} onClick={() => setComposing(true)}>
                 <PenSquare size={14} /> New email

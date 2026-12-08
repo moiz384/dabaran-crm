@@ -169,7 +169,7 @@ export default function CRMApp() {
         );
 
       case 'integrations':
-        return <IntegrationsPage onTestGoogle={store.testGoogle} />;
+        return <IntegrationsPage onTestGoogle={store.testGoogle} mailboxes={store.mailboxes} />;
 
       case 'settings':
         return (

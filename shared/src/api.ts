@@ -19,7 +19,12 @@
  * | GET    | /api/admin/google/status   (Admin)     | –                    | GoogleStatusResponse   |
  * | POST   | /api/admin/google/directory-sync (Admin) | DirectorySyncRequest | DirectorySyncResponse |
  * | GET    | /api/cron/directory-sync   (Vercel cron) | –                  | DirectorySyncResponse  |
+ * | GET    | /api/admin/mailboxes       (Admin)     | –                    | MailboxesResponse      |
+ * | POST   | /api/admin/mailboxes       (Admin)     | AddMailboxRequest    | MailboxesResponse      |
+ * | POST   | /api/admin/mailboxes/sync  (Admin)     | –                    | MailboxesResponse      |
+ * | GET    | /api/cron/mail-sync        (Vercel cron) | –                  | MailboxesResponse      |
  * | GET    | /api/inbox                             | –                    | InboxResponse          |
+ * | POST   | /api/inbox/refresh                     | –                    | RefreshInboxResponse   |
  * | GET    | /api/inbox/threads/:threadId           | –                    | ThreadResponse         |
  * | POST   | /api/inbox/threads/:threadId/read      | –                    | OkResponse             |
  * | POST   | /api/inbox/threads/:threadId/link      | LinkThreadRequest    | ThreadResponse         |
@@ -96,6 +101,41 @@ export interface DirectorySyncResponse {
 /** Newest first. */
 export interface AuditResponse {
   entries: AuditEntry[];
+}
+
+/** A connected Gmail mailbox and how far its sync has got (Integrations page). */
+export interface MailboxSyncStatus {
+  id: string;
+  address: string;
+  displayName: string;
+  kind: 'personal' | 'shared';
+  /**
+   * waiting     not imported yet
+   * importing   first import under way
+   * up_to_date  imported; new mail arrives at each sync
+   * error       the last sync failed (see `error`)
+   * disconnected  the person left every CRM group
+   */
+  status: 'waiting' | 'importing' | 'up_to_date' | 'error' | 'disconnected';
+  importedThreads: number;
+  lastSyncedAt: string | null;
+  error: string | null;
+}
+
+export interface MailboxesResponse {
+  mailboxes: MailboxSyncStatus[];
+  /** Some mailboxes still have work left (call sync again). */
+  remaining: boolean;
+}
+
+/** A shared address such as projects@dabaran.com (must be a user account in Google). */
+export interface AddMailboxRequest {
+  address: string;
+  displayName: string;
+}
+
+export interface RefreshInboxResponse {
+  remaining: boolean;
 }
 
 /** One step of the Google Workspace connection test (Integrations page). */

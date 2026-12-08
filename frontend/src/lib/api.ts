@@ -18,6 +18,8 @@ import {
   type ErrorResponse,
   type GoogleStatusResponse,
   type InboxResponse,
+  type MailboxesResponse,
+  type RefreshInboxResponse,
   type MemberUpdate,
   type OkResponse,
   type PeopleResponse,
@@ -125,6 +127,19 @@ export function createApiClient(getDemoPersona: () => string) {
     /** Admin only: preview (apply: false) or apply the Google directory sync. */
     directorySync: (apply: boolean) =>
       request<DirectorySyncResponse>('POST', '/admin/google/directory-sync', { apply }),
+
+    /** Admin only: Gmail mailboxes and how far their sync has got. */
+    listMailboxes: () => request<MailboxesResponse>('GET', '/admin/mailboxes'),
+
+    /** Admin only: connect CRM-group mailboxes and import/sync for up to ~45 seconds. */
+    syncMailboxes: () => request<MailboxesResponse>('POST', '/admin/mailboxes/sync'),
+
+    /** Admin only: add a shared address such as projects@dabaran.com. */
+    addMailbox: (address: string, displayName: string) =>
+      request<MailboxesResponse>('POST', '/admin/mailboxes', { address, displayName }),
+
+    /** A quick sync of the caller's mailboxes when they open the Inbox. */
+    refreshInbox: () => request<RefreshInboxResponse>('POST', '/inbox/refresh'),
 
     /** Shared inbox: conversations the member may read, and the connected mailboxes. */
     getInbox: () => request<InboxResponse>('GET', '/inbox'),

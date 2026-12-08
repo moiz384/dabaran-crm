@@ -18,6 +18,7 @@ import { clientRoutes } from './routes/clients';
 import { cronRoutes } from './routes/cron';
 import { googleRoutes } from './routes/google';
 import { inboxRoutes } from './routes/inbox';
+import { mailRoutes } from './routes/mail';
 import { paymentPortalRoutes } from './routes/paymentPortal';
 import { memberRoutes } from './routes/members';
 import { profileRoutes } from './routes/profile';
@@ -53,7 +54,8 @@ export function createApp(config: AppConfig) {
     memberRoutes,
     profileRoutes,
     adminRoutes,
-    inboxRoutes,
+    inboxRoutes(config, google),
+    mailRoutes(config, google),
     googleRoutes(config, google),
   );
 

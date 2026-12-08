@@ -45,12 +45,16 @@ await write(`${FUNCTION_DIR}/.vc-config.json`, {
   handler: 'index.js',
   launcherType: 'Nodejs',
   shouldAddHelpers: false, // Express parses bodies itself
+  maxDuration: 60, // seconds; the Gmail sync stops itself a little earlier
 });
 await write(`${OUTPUT}/config.json`, {
   version: 3,
   routes: [{ src: '/(.*)', dest: '/index' }],
   // Vercel Cron (UTC). Hobby plans allow once a day. 02:00 UTC = 07:00 in Pakistan.
-  crons: [{ path: '/api/cron/directory-sync', schedule: '0 2 * * *' }],
+  crons: [
+    { path: '/api/cron/directory-sync', schedule: '0 2 * * *' },
+    { path: '/api/cron/mail-sync', schedule: '30 2 * * *' },
+  ],
 });
 
 console.log(`Vercel output written to backend/${OUTPUT}`);
