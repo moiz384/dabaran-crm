@@ -73,7 +73,8 @@ async function pool<T>(
   let next = 0;
   let done = 0;
   const worker = async () => {
-    while (next < items.length && timeLeft(ctx) > 2_000) {
+    // One conversation can take a few seconds (Gmail + database); stop starting new ones early.
+    while (next < items.length && timeLeft(ctx) > 10_000) {
       const item = items[next++];
       await work(item);
       done++;
@@ -125,7 +126,7 @@ async function importMailbox(ctx: MailSyncContext, gmail: GmailClient, box: Mail
       imported_threads: 0,
     });
   }
-  while (timeLeft(ctx) > 5_000) {
+  while (timeLeft(ctx) > 15_000) {
     const page = await gmail.listThreads(IMPORT_QUERY, box.import_page_token ?? undefined);
     const ids = (page.threads ?? []).map(t => t.id);
     const done = await pool(ctx, ids, PER_MAILBOX, id => ingestThread(ctx, gmail, box, id));
@@ -170,7 +171,7 @@ async function catchUp(ctx: MailSyncContext, gmail: GmailClient, box: MailboxRow
     }
     latest = page.historyId ?? latest;
     pageToken = page.nextPageToken;
-  } while (pageToken && timeLeft(ctx) > 5_000);
+  } while (pageToken && timeLeft(ctx) > 15_000);
   if (pageToken) return false; // try again next run, from the same history id
 
   if (deleted.size) {
@@ -237,7 +238,7 @@ export async function syncMailbox(ctx: MailSyncContext, box: MailboxRow): Promis
         upToDate = await importMailbox(ctx, gmail, box);
       }
     }
-    if (timeLeft(ctx) > 3_000) await pushReads(ctx, gmail, box);
+    if (timeLeft(ctx) > 8_000) await pushReads(ctx, gmail, box);
     await updateMailbox(ctx, box.id, {
       last_synced_at: new Date().toISOString(),
       sync_error: null,
@@ -284,7 +285,7 @@ export async function runMailSync(
   let remaining = false;
   let next = 0;
   const worker = async () => {
-    while (next < boxes.length && timeLeft(ctx) > 5_000) {
+    while (next < boxes.length && timeLeft(ctx) > 15_000) {
       if (!(await syncMailbox(ctx, boxes[next++]))) remaining = true;
     }
   };

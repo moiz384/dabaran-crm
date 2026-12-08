@@ -41,6 +41,8 @@ export function gmailClient(token: string, fetchImpl: Fetch = fetch) {
     const res = await fetchImpl(API + path, {
       ...init,
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      // A stuck request must not use up the whole run (functions are cut off at 60 s).
+      signal: AbortSignal.timeout(10_000),
     });
     if (res.status === 404) return null;
     // Per-user rate limits: wait and retry a couple of times.

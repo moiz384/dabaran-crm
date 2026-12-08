@@ -21,7 +21,7 @@ import { HttpError } from '../http/errors';
 import { vercelOidcToken } from './google';
 
 /** Time budgets (functions are capped at 60 seconds, see scripts/build-vercel.mjs). */
-export const BUDGET = { refresh: 12_000, adminSync: 45_000, cron: 50_000, bodies: 20_000 };
+export const BUDGET = { refresh: 20_000, adminSync: 30_000, cron: 45_000, bodies: 20_000 };
 
 export function toStatus(b: MailboxRow): MailboxSyncStatus {
   return {
@@ -94,7 +94,7 @@ export function mailRoutes(config: AppConfig, auth: GoogleAuth | null) {
     res.json(body);
   });
 
-  /** POST /api/admin/mailboxes/sync — connect CRM-group mailboxes, then import/sync ~45 s. */
+  /** POST /api/admin/mailboxes/sync — connect CRM-group mailboxes, then import/sync ~30 s. */
   router.post('/admin/mailboxes/sync', async (req, res) => {
     const ctx = await adminContext(req, res, BUDGET.adminSync);
     await ensureStaffMailboxes(ctx.db, config.googleDirectoryAdmins);

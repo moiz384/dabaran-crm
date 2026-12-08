@@ -65,10 +65,17 @@ export function MailboxesCard({
     stop.current = false;
     setRunning(true);
     setRounds(0);
+    let failures = 0;
     for (let round = 1; !stop.current; round++) {
       setRounds(round);
       const result = await onSync();
-      if (!result) break;
+      if (!result) {
+        // A round that times out keeps what it saved; try again a couple of times.
+        if (++failures > 2) break;
+        await new Promise(r => setTimeout(r, 3_000));
+        continue;
+      }
+      failures = 0;
       setData(result);
       if (!result.remaining) break;
     }

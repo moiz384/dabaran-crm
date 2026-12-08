@@ -131,7 +131,7 @@ export function createApiClient(getDemoPersona: () => string) {
     /** Admin only: Gmail mailboxes and how far their sync has got. */
     listMailboxes: () => request<MailboxesResponse>('GET', '/admin/mailboxes'),
 
-    /** Admin only: connect CRM-group mailboxes and import/sync for up to ~45 seconds. */
+    /** Admin only: connect CRM-group mailboxes and import/sync for up to ~30 seconds. */
     syncMailboxes: () => request<MailboxesResponse>('POST', '/admin/mailboxes/sync'),
 
     /** Admin only: add a shared address such as projects@dabaran.com. */
