@@ -47,7 +47,7 @@ export interface CRMRepository {
   /** Admin only: change a staff member's role and/or department. */
   updateMember(memberId: string, changes: MemberUpdate): Promise<Member>;
   /** Admin only: everyone, including deactivated people and directory entries not signed in yet. */
-  listPeople(): Promise<StaffRecord[]>;
+  listPeople(): Promise<{ people: StaffRecord[]; lastDirectorySync: string | null }>;
   /** Throws 403 unless the member is an Admin. */
   requireAdmin(): Promise<void>;
   /** Admin only: newest sensitive changes first. */

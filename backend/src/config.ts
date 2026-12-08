@@ -10,6 +10,15 @@ export interface AppConfig {
   supabasePublishableKey: string;
   /** Keyless Google Workspace access (see src/google/auth.ts). None of these are secrets. */
   google: GoogleConnectionConfig;
+  /**
+   * SECRET. Lets server jobs (the Google directory sync) write without a signed-in user.
+   * Never sent to the browser.
+   */
+  supabaseServiceRoleKey: string;
+  /** One Google admin account per Workspace domain; the directory sync reads as them. */
+  googleDirectoryAdmins: string[];
+  /** SECRET. Vercel sends it with scheduled (cron) requests. */
+  cronSecret: string;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -24,5 +33,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       workloadIdentityPoolId: env.GCP_WORKLOAD_IDENTITY_POOL_ID || 'vercel',
       workloadIdentityProviderId: env.GCP_WORKLOAD_IDENTITY_PROVIDER_ID || 'vercel',
     },
+    supabaseServiceRoleKey: env.SUPABASE_SERVICE_ROLE_KEY || '',
+    googleDirectoryAdmins: (env.GOOGLE_DIRECTORY_ADMINS || '')
+      .split(',')
+      .map(s => s.trim().toLowerCase())
+      .filter(Boolean),
+    cronSecret: env.CRON_SECRET || '',
   };
 }

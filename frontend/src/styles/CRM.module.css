@@ -3077,3 +3077,68 @@
   flex: none;
   color: #c2415a;
 }
+
+/* ── People & Roles: Sync from Google ── */
+.syncDomain {
+  border-top: 1px solid #eef1f6;
+  padding-top: 16px;
+  margin-top: 6px;
+}
+
+.syncDomain h3 {
+  margin: 0 0 10px;
+  font-size: 15px;
+}
+
+.syncCounts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  font-size: 12px;
+  color: #65738b;
+  margin-bottom: 14px;
+}
+
+.syncCounts strong {
+  color: #1c2840;
+  font-size: 14px;
+}
+
+.syncDomain .table td small {
+  display: block;
+}
+
+.warnBox {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 0;
+  padding: 11px 13px;
+  border-radius: 10px;
+  background: #fff7e8;
+  color: #8a5a00;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.warnBox svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.syncList {
+  margin: 12px 0;
+  font-size: 12px;
+  color: #65738b;
+}
+
+.syncList summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: #33415a;
+}
+
+.syncList p {
+  margin: 8px 0 0;
+  line-height: 1.6;
+}

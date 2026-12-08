@@ -49,6 +49,8 @@ await write(`${FUNCTION_DIR}/.vc-config.json`, {
 await write(`${OUTPUT}/config.json`, {
   version: 3,
   routes: [{ src: '/(.*)', dest: '/index' }],
+  // Vercel Cron (UTC). Hobby plans allow once a day. 02:00 UTC = 07:00 in Pakistan.
+  crons: [{ path: '/api/cron/directory-sync', schedule: '0 2 * * *' }],
 });
 
 console.log(`Vercel output written to backend/${OUTPUT}`);

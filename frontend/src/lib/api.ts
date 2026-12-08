@@ -14,6 +14,7 @@ import {
   type CreateClientResponse,
   type CreateProjectResponse,
   type CreateTaskResponse,
+  type DirectorySyncResponse,
   type ErrorResponse,
   type GoogleStatusResponse,
   type InboxResponse,
@@ -120,6 +121,10 @@ export function createApiClient(getDemoPersona: () => string) {
 
     /** Admin only: try each step of the Google Workspace connection. */
     googleStatus: () => request<GoogleStatusResponse>('GET', '/admin/google/status'),
+
+    /** Admin only: preview (apply: false) or apply the Google directory sync. */
+    directorySync: (apply: boolean) =>
+      request<DirectorySyncResponse>('POST', '/admin/google/directory-sync', { apply }),
 
     /** Shared inbox: conversations the member may read, and the connected mailboxes. */
     getInbox: () => request<InboxResponse>('GET', '/inbox'),

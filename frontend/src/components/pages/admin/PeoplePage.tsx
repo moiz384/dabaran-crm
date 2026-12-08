@@ -1,27 +1,32 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Plus, Search } from 'lucide-react';
+import { Plus, RefreshCw, Search } from 'lucide-react';
 import {
   COMPANY_DOMAINS_TEXT,
+  CRM_ROLE_GROUPS,
   ROLE_LABEL,
   ROLES,
   STAFF_DEPARTMENTS,
   STAFF_STATUS_LABEL,
   WORKSPACE_DOMAINS,
+  type DirectorySyncResponse,
   type MemberUpdate,
+  type PeopleResponse,
   type Role,
   type StaffDepartment,
   type StaffRecord,
   type StaffStatus,
 } from '@dabaran/shared';
+import { DEMO_MODE } from '@/lib/config';
 import { Avatar, Button, Card, EmptyState, Modal, PageHeading, Pill } from '@/components/ui';
+import { DirectorySyncModal } from './DirectorySyncModal';
 import styles from '@/styles/CRM.module.css';
 
-/** The Google Groups that decide CRM roles once the directory sync runs. */
-const ROLE_GROUPS: Record<Role, string> = {
-  admin: 'crm-admins',
-  senior_pm: 'crm-senior-pms',
-  pm: 'crm-pms',
-  production: 'crm-production',
+const ROLE_GROUPS = CRM_ROLE_GROUPS;
+
+/** "5 Dec · 07:00" */
+const syncedAt = (iso: string) => {
+  const d = new Date(iso);
+  return `${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} · ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
 };
 
 const roleText = (role: Role | null) => (role ? ROLE_LABEL[role] : 'No CRM role');
@@ -32,13 +37,17 @@ export function PeoplePage({
   loadPeople,
   onUpdateMember,
   onViewPermissions,
+  onSyncDirectory,
 }: {
   actorId: string;
-  loadPeople: () => Promise<StaffRecord[] | null>;
+  loadPeople: () => Promise<PeopleResponse | null>;
   onUpdateMember: (memberId: string, changes: MemberUpdate) => Promise<unknown>;
   onViewPermissions: () => void;
+  onSyncDirectory: (apply: boolean) => Promise<DirectorySyncResponse | null>;
 }) {
   const [people, setPeople] = useState<StaffRecord[] | null>(null);
+  const [lastSync, setLastSync] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
   const [query, setQuery] = useState('');
   const [role, setRole] = useState('all');
   const [status, setStatus] = useState('all');
@@ -46,7 +55,11 @@ export function PeoplePage({
   const [managing, setManaging] = useState<StaffRecord | null>(null);
   const [adding, setAdding] = useState(false);
 
-  const reload = useCallback(async () => setPeople(await loadPeople()), [loadPeople]);
+  const reload = useCallback(async () => {
+    const result = await loadPeople();
+    setPeople(result?.people ?? null);
+    setLastSync(result?.lastDirectorySync ?? null);
+  }, [loadPeople]);
   useEffect(() => {
     void reload();
     // Load once when the page opens; Manage → Save reloads explicitly.
@@ -78,6 +91,11 @@ export function PeoplePage({
             <Button secondary onClick={onViewPermissions}>
               View permissions
             </Button>
+            {!DEMO_MODE && (
+              <Button secondary onClick={() => setSyncing(true)}>
+                <RefreshCw size={15} /> Sync from Google
+              </Button>
+            )}
             <Button onClick={() => setAdding(true)}>
               <Plus size={16} /> Add teammate
             </Button>
@@ -193,7 +211,10 @@ export function PeoplePage({
         {!people && <p className={styles.tableNote}>Loading staff…</p>}
         {people && (
           <p className={styles.tableNote}>
-            Showing {rows.length} of {people.length} staff
+            Showing {rows.length} of {people.length} staff ·{' '}
+            {lastSync
+              ? `Last synced from Google Workspace ${syncedAt(lastSync)} (daily)`
+              : 'Not synced from Google Workspace yet'}
           </p>
         )}
       </Card>
@@ -210,7 +231,17 @@ export function PeoplePage({
           }}
         />
       )}
-      {adding && <AddTeammateModal onClose={() => setAdding(false)} />}
+      {adding && <AddTeammateModal synced={Boolean(lastSync)} onClose={() => setAdding(false)} />}
+      {syncing && (
+        <DirectorySyncModal
+          onSync={onSyncDirectory}
+          onClose={() => setSyncing(false)}
+          onApplied={() => {
+            setSyncing(false);
+            void reload();
+          }}
+        />
+      )}
     </>
   );
 }
@@ -304,7 +335,7 @@ function ManageModal({
 }
 
 /** People are added in Google Workspace, not in the CRM. This explains how. */
-function AddTeammateModal({ onClose }: { onClose: () => void }) {
+function AddTeammateModal({ synced, onClose }: { synced: boolean; onClose: () => void }) {
   const origin = typeof location === 'undefined' ? '' : location.origin;
   return (
     <Modal title="Add a teammate" onClose={onClose}>
@@ -344,8 +375,17 @@ function AddTeammateModal({ onClose }: { onClose: () => void }) {
           </li>
         </ol>
         <p className={styles.noteBox}>
-          Until the Google Workspace sync is connected, new people appear here after their first
-          sign-in as Production. Use <strong>Manage</strong> to set their role and department.
+          {synced ? (
+            <>
+              They appear here at the next daily sync, or straight away with{' '}
+              <strong>Sync from Google</strong>.
+            </>
+          ) : (
+            <>
+              Until the first sync from Google, new people appear here after their first sign-in as
+              Production. Use <strong>Manage</strong> to set their role and department.
+            </>
+          )}
         </p>
         <div className={styles.formActions}>
           <Button onClick={onClose}>Got it</Button>

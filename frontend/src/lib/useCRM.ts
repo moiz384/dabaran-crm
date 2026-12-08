@@ -191,7 +191,7 @@ export function useCRM() {
     /** Admin pages load their own data; errors go to the banner. Nothing is cached. */
     loadPeople: () =>
       api.listPeople().then(
-        r => r.people,
+        r => r,
         e => {
           setError(errorText(e));
           return null;
@@ -208,6 +208,10 @@ export function useCRM() {
 
     /** Admin only: test the Google Workspace connection (Integrations page). */
     testGoogle: () => act(() => api.googleStatus()),
+
+    /** Admin only: preview, or apply, the Google Workspace directory sync. */
+    syncDirectory: (apply: boolean) =>
+      act(() => api.directorySync(apply), apply ? 'Staff synced from Google Workspace' : undefined),
 
     /** Shared inbox. Each returns null on failure (the error is shown in the banner). */
     inbox: {

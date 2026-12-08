@@ -3,16 +3,19 @@
  * without opening a fixed port.
  *
  * Request flow:
- *   JSON body → public routes (health, payment webhook) → authenticate → CRM routes → errors
+ *   JSON body → public routes (health, payment webhook, scheduled jobs) → authenticate →
+ *   CRM routes → errors
  */
 import express from 'express';
 import type { HealthResponse, OkResponse } from '@dabaran/shared';
 import type { AppConfig } from './config';
+import { createGoogleAuth, isGoogleConfigured } from './google/auth';
 import { authenticate } from './http/auth';
 import { errorHandler, notFound } from './http/errors';
 import { createDemoStore } from './repositories/DemoRepository';
 import { adminRoutes } from './routes/admin';
 import { clientRoutes } from './routes/clients';
+import { cronRoutes } from './routes/cron';
 import { googleRoutes } from './routes/google';
 import { inboxRoutes } from './routes/inbox';
 import { paymentPortalRoutes } from './routes/paymentPortal';
@@ -35,6 +38,9 @@ export function createApp(config: AppConfig) {
     res.json(body);
   });
   app.use('/api', paymentPortalRoutes);
+  // One Google connection per server, so access tokens are reused until they expire.
+  const google = isGoogleConfigured(config.google) ? createGoogleAuth(config.google) : null;
+  app.use('/api', cronRoutes(config, google));
 
   // ── Everything below requires a signed-in member ──
   app.use('/api', authenticate(config, demoStore));
@@ -48,7 +54,7 @@ export function createApp(config: AppConfig) {
     profileRoutes,
     adminRoutes,
     inboxRoutes,
-    googleRoutes(config),
+    googleRoutes(config, google),
   );
 
   if (demoStore) {

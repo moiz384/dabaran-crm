@@ -374,7 +374,7 @@ export class SupabaseRepository implements CRMRepository {
     return toMember(rows[0]);
   }
 
-  async listPeople(): Promise<StaffRecord[]> {
+  async listPeople(): Promise<{ people: StaffRecord[]; lastDirectorySync: string | null }> {
     await this.requireAdmin();
     const [profiles, directory] = await Promise.all([
       this.db.from('profiles').select('*').order('display_name'),
@@ -407,7 +407,11 @@ export class SupabaseRepository implements CRMRepository {
         managedByGoogle: true,
       });
     }
-    return people;
+    const synced = ((check(directory) ?? []) as Row[])
+      .map(d => d.synced_at as string)
+      .sort()
+      .pop();
+    return { people, lastDirectorySync: synced ?? null };
   }
 
   async listAudit(): Promise<AuditEntry[]> {

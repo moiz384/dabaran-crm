@@ -153,9 +153,9 @@ export class DemoRepository implements CRMRepository {
     return result.member;
   }
 
-  async listPeople(): Promise<StaffRecord[]> {
+  async listPeople() {
     await this.requireAdmin();
-    return this.store.state.members.map(m => ({
+    const people: StaffRecord[] = this.store.state.members.map(m => ({
       id: m.id,
       name: m.name,
       email: m.email ?? null,
@@ -166,6 +166,7 @@ export class DemoRepository implements CRMRepository {
       status: 'active',
       managedByGoogle: m.managedByGoogle === true,
     }));
+    return { people, lastDirectorySync: null };
   }
 
   async listAudit(): Promise<AuditEntry[]> {

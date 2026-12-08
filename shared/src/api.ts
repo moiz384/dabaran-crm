@@ -17,6 +17,8 @@
  * | GET    | /api/admin/people          (Admin)     | –                    | PeopleResponse         |
  * | GET    | /api/admin/audit           (Admin)     | –                    | AuditResponse          |
  * | GET    | /api/admin/google/status   (Admin)     | –                    | GoogleStatusResponse   |
+ * | POST   | /api/admin/google/directory-sync (Admin) | DirectorySyncRequest | DirectorySyncResponse |
+ * | GET    | /api/cron/directory-sync   (Vercel cron) | –                  | DirectorySyncResponse  |
  * | GET    | /api/inbox                             | –                    | InboxResponse          |
  * | GET    | /api/inbox/threads/:threadId           | –                    | ThreadResponse         |
  * | POST   | /api/inbox/threads/:threadId/read      | –                    | OkResponse             |
@@ -37,6 +39,7 @@
  */
 import type {
   AuditEntry,
+  DirectorySyncReport,
   Client,
   CRMState,
   Member,
@@ -77,6 +80,17 @@ export interface CreateClientResponse {
 /** Everyone the Admin manages: CRM profiles plus Google directory entries not signed in yet. */
 export interface PeopleResponse {
   people: StaffRecord[];
+  /** When the Google directory was last synced; null = never. */
+  lastDirectorySync: string | null;
+}
+
+/** apply: false → preview the changes only. */
+export interface DirectorySyncRequest {
+  apply: boolean;
+}
+
+export interface DirectorySyncResponse {
+  reports: DirectorySyncReport[];
 }
 
 /** Newest first. */

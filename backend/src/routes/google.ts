@@ -1,11 +1,20 @@
-import { Router } from 'express';
-import { emailDomain, type GoogleCheck, type GoogleStatusResponse } from '@dabaran/shared';
+import { Router, type Request } from 'express';
+import {
+  emailDomain,
+  type DirectorySyncResponse,
+  type GoogleCheck,
+  type GoogleStatusResponse,
+} from '@dabaran/shared';
 import type { AppConfig } from '../config';
-import { createGoogleAuth, GOOGLE_SCOPES, isGoogleConfigured } from '../google/auth';
+import { GOOGLE_SCOPES, type GoogleAuth } from '../google/auth';
+import { serviceDb, syncDirectory } from '../google/directorySync';
 import { repo } from '../http/auth';
+import { asBody, optionalBoolean } from '../http/body';
+import { HttpError } from '../http/errors';
 
 /** Vercel puts a fresh identity token on every request to a function with OIDC turned on. */
-const VERCEL_OIDC_HEADER = 'x-vercel-oidc-token';
+export const vercelOidcToken = (req: Request) =>
+  req.header('x-vercel-oidc-token') || process.env.VERCEL_OIDC_TOKEN;
 
 async function googleGet<T>(url: string, token: string): Promise<T> {
   const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
@@ -18,11 +27,12 @@ async function googleGet<T>(url: string, token: string): Promise<T> {
 
 const reason = (e: unknown) => (e instanceof Error ? e.message : 'Unknown error');
 
-/** Admin tools for the Google Workspace connection. */
-export function googleRoutes(config: AppConfig) {
+/**
+ * Admin tools for the Google Workspace connection.
+ * @param auth null when the Google settings aren't configured.
+ */
+export function googleRoutes(config: AppConfig, auth: GoogleAuth | null) {
   const router = Router();
-  // One per server, so access tokens are reused until they expire.
-  const auth = isGoogleConfigured(config.google) ? createGoogleAuth(config.google) : null;
 
   /**
    * GET /api/admin/google/status — tries each link in the chain, acting as the signed-in Admin:
@@ -54,7 +64,7 @@ export function googleRoutes(config: AppConfig) {
       return send();
     }
 
-    const oidc = req.header(VERCEL_OIDC_HEADER) || process.env.VERCEL_OIDC_TOKEN;
+    const oidc = vercelOidcToken(req);
     checks.push({
       label: 'Vercel identity',
       ok: Boolean(oidc),
@@ -99,6 +109,38 @@ export function googleRoutes(config: AppConfig) {
       checks.push({ label: `Gmail · ${email}`, ok: false, detail: reason(e) });
     }
     send();
+  });
+
+  /**
+   * POST /api/admin/google/directory-sync — { apply: false } previews what syncing the Google
+   * directory would change; { apply: true } does it. Reads as the configured directory admin
+   * for each domain (GOOGLE_DIRECTORY_ADMINS), or as the signed-in Admin when none is set.
+   */
+  router.post('/admin/google/directory-sync', async (req, res) => {
+    await repo(res).requireAdmin();
+    const apply = optionalBoolean(asBody(req.body), 'apply') ?? false;
+    if (config.demoMode) throw new HttpError(400, "Demo mode doesn't connect to Google");
+    if (!auth) throw new HttpError(503, 'The Google connection is not configured on the server');
+    const db = serviceDb(config);
+    const actorEmail = String(res.locals.userEmail ?? '');
+    const admins = config.googleDirectoryAdmins.length
+      ? config.googleDirectoryAdmins
+      : [actorEmail];
+
+    const body: DirectorySyncResponse = { reports: [] };
+    for (const directoryAdmin of admins) {
+      body.reports.push(
+        await syncDirectory({
+          auth,
+          vercelOidcToken: vercelOidcToken(req),
+          directoryAdmin,
+          db,
+          apply,
+          actorEmail,
+        }),
+      );
+    }
+    res.json(body);
   });
 
   return router;

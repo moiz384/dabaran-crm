@@ -38,6 +38,9 @@ const DEMO: AppConfig = {
   supabaseUrl: '',
   supabasePublishableKey: '',
   google: NO_GOOGLE,
+  supabaseServiceRoleKey: '',
+  googleDirectoryAdmins: [],
+  cronSecret: '',
 };
 const LIVE_UNCONFIGURED: AppConfig = { ...DEMO, demoMode: false };
 
@@ -256,6 +259,14 @@ describe('demo mode API', () => {
     assert.equal(google.status, 200);
     assert.match(google.body.checks[0].detail, /Demo mode/);
     assert.equal((await call('GET', '/api/admin/google/status', 'pm-1')).status, 403);
+    const sync = await call<ErrorResponse>('POST', '/api/admin/google/directory-sync', 'admin-1', {
+      apply: false,
+    });
+    assert.equal(sync.status, 400);
+    assert.match(sync.body.error, /Demo mode/);
+    // Scheduled jobs need Vercel's secret.
+    const cron = await fetch(base + '/api/cron/directory-sync');
+    assert.equal(cron.status, 401);
 
     await call('PATCH', '/api/members/prod-2', 'admin-1', { role: 'pm' });
     const audit = await call<AuditResponse>('GET', '/api/admin/audit', 'admin-1');

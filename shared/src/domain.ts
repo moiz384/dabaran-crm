@@ -289,6 +289,49 @@ export interface AuditEntry {
   detail: string;
 }
 
+/**
+ * The Google Groups that give CRM roles, one set per Workspace domain: crm-admins@dabaran.com …
+ * Someone in several gets the highest role. Someone in none has no CRM access.
+ */
+export const CRM_ROLE_GROUPS: Record<Role, string> = {
+  admin: 'crm-admins',
+  senior_pm: 'crm-senior-pms',
+  pm: 'crm-pms',
+  production: 'crm-production',
+};
+export const crmGroupEmail = (role: Role, domain: string) => `${CRM_ROLE_GROUPS[role]}@${domain}`;
+
+/** One person whose CRM access a directory sync changes (or would change, in a preview). */
+export interface DirectorySyncChange {
+  email: string;
+  name: string;
+  /** null = hasn't signed in to the CRM yet. */
+  before: { role: Role; active: boolean } | null;
+  after: { role: Role | null; active: boolean };
+  /** Other differences, e.g. "Job title: – → SEO Lead". */
+  details: string[];
+}
+
+export interface DirectorySyncReport {
+  domain: string;
+  /** false = preview only. */
+  applied: boolean;
+  /** Accounts in Google's directory. */
+  people: number;
+  /** Active people per CRM role after the sync. */
+  roles: Record<Role, number>;
+  /** In no CRM group (no CRM access). */
+  noRole: number;
+  /** Who they are (not suspended), so an Admin can add the right ones to a group. */
+  withoutRole: { email: string; name: string }[];
+  suspended: number;
+  /** CRM groups that don't exist in this Workspace yet. */
+  missingGroups: string[];
+  changes: DirectorySyncChange[];
+  /** Accounts deleted in Google since the last sync; they lose CRM access. */
+  removed: string[];
+}
+
 /** "dabaran.com or kinetic-flow.com", for messages. */
 export const COMPANY_DOMAINS_TEXT = WORKSPACE_DOMAINS.map(w => w.domain).join(' or ');
 export const normalized = (s: string) =>

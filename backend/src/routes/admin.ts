@@ -7,7 +7,7 @@ export const adminRoutes = Router();
 
 /** GET /api/admin/people — everyone, including deactivated and not-yet-signed-in people. */
 adminRoutes.get('/admin/people', async (_req, res) => {
-  const body: PeopleResponse = { people: await repo(res).listPeople() };
+  const body: PeopleResponse = await repo(res).listPeople();
   res.json(body);
 });
 

@@ -190,6 +190,7 @@ export default function CRMApp() {
             loadPeople={store.loadPeople}
             onUpdateMember={store.updateMemberAction}
             onViewPermissions={() => nav.goto('roles')}
+            onSyncDirectory={store.syncDirectory}
           />
         ) : null;
 
