@@ -58,7 +58,55 @@ export interface ThreadSummary {
    * Empty when it isn't in any of your mailboxes (e.g. a colleague's, linked to a project).
    */
   labels: string[];
+  /**
+   * In one of your mailboxes (own or shared with you). Archived mail can have no labels at all,
+   * so this, not `labels`, says whether it's yours.
+   */
+  mine: boolean;
 }
+
+/** Things a person can do to a conversation in their own mailbox (applied in Gmail too). */
+export type ThreadAction =
+  'archive' | 'inbox' | 'trash' | 'untrash' | 'spam' | 'not_spam' | 'star' | 'unstar' | 'unread';
+export const THREAD_ACTIONS: ThreadAction[] = [
+  'archive',
+  'inbox',
+  'trash',
+  'untrash',
+  'spam',
+  'not_spam',
+  'star',
+  'unstar',
+  'unread',
+];
+/** The banner after an action. */
+export const THREAD_ACTION_DONE: Record<ThreadAction, string> = {
+  archive: 'Conversation archived',
+  inbox: 'Conversation moved to the Inbox',
+  trash: 'Conversation moved to Trash',
+  untrash: 'Conversation restored from Trash',
+  spam: 'Conversation reported as spam',
+  not_spam: 'Conversation moved back to the Inbox',
+  star: 'Conversation starred',
+  unstar: 'Star removed',
+  unread: 'Marked as unread',
+};
+
+/**
+ * Gmail label changes for an action (Trash and Restore use Gmail's own trash/untrash, and
+ * Mark unread applies to the latest message only).
+ */
+export const ACTION_LABELS: Record<
+  Exclude<ThreadAction, 'trash' | 'untrash' | 'unread'>,
+  { add: string[]; remove: string[] }
+> = {
+  archive: { add: [], remove: ['INBOX'] },
+  inbox: { add: ['INBOX'], remove: [] },
+  spam: { add: ['SPAM'], remove: ['INBOX'] },
+  not_spam: { add: ['INBOX'], remove: ['SPAM'] },
+  star: { add: ['STARRED'], remove: [] },
+  unstar: { add: [], remove: ['STARRED'] },
+};
 
 /** The mail folders, like Gmail's. */
 export type MailFolder = 'inbox' | 'starred' | 'sent' | 'spam' | 'trash' | 'all';
@@ -76,7 +124,7 @@ export const isBinned = (t: Pick<ThreadSummary, 'labels'>) =>
   t.labels.includes('TRASH') || t.labels.includes('SPAM');
 
 /** Whether a conversation belongs in a folder (Gmail's rules, on your own copies). */
-export function inFolder(t: Pick<ThreadSummary, 'labels'>, folder: MailFolder): boolean {
+export function inFolder(t: Pick<ThreadSummary, 'labels' | 'mine'>, folder: MailFolder): boolean {
   const has = (l: string) => t.labels.includes(l);
   switch (folder) {
     case 'inbox':
@@ -90,7 +138,8 @@ export function inFolder(t: Pick<ThreadSummary, 'labels'>, folder: MailFolder): 
     case 'trash':
       return has('TRASH');
     case 'all':
-      return t.labels.length > 0 && !isBinned(t);
+      // Everything of yours except Spam and Trash, archived mail included.
+      return t.mine && !isBinned(t);
   }
 }
 

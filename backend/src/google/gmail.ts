@@ -114,6 +114,32 @@ export function gmailClient(token: string, fetchImpl: Fetch = fetch) {
         `/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}`,
       ),
 
+    /** Adds/removes labels on every message of a conversation. */
+    modifyThread: async (id: string, add: string[], remove: string[]) => {
+      await call(`/threads/${encodeURIComponent(id)}/modify`, {
+        method: 'POST',
+        body: JSON.stringify({ addLabelIds: add, removeLabelIds: remove }),
+      });
+    },
+
+    /** Adds/removes labels on one message (e.g. UNREAD on the latest). */
+    modifyMessage: async (id: string, add: string[], remove: string[]) => {
+      await call(`/messages/${encodeURIComponent(id)}/modify`, {
+        method: 'POST',
+        body: JSON.stringify({ addLabelIds: add, removeLabelIds: remove }),
+      });
+    },
+
+    /** Moves a conversation to Trash (Gmail empties it after 30 days). */
+    trashThread: async (id: string) => {
+      await call(`/threads/${encodeURIComponent(id)}/trash`, { method: 'POST' });
+    },
+
+    /** Takes a conversation back out of Trash. */
+    untrashThread: async (id: string) => {
+      await call(`/threads/${encodeURIComponent(id)}/untrash`, { method: 'POST' });
+    },
+
     markRead: async (ids: string[]) => {
       await call('/messages/batchModify', {
         method: 'POST',

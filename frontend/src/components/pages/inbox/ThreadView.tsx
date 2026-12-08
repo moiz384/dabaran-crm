@@ -1,5 +1,18 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Link2, Paperclip, Send } from 'lucide-react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  Archive,
+  ArrowLeft,
+  Inbox,
+  Link2,
+  MailOpen,
+  Paperclip,
+  Send,
+  ShieldAlert,
+  ShieldCheck,
+  Star,
+  Trash2,
+  Undo2,
+} from 'lucide-react';
 import {
   addressLabel,
   emailDomain,
@@ -12,6 +25,7 @@ import {
   type EmailMessage,
   type Mailbox,
   type ReplyInput,
+  type ThreadAction,
   type ThreadResponse,
 } from '@dabaran/shared';
 import { findMember } from '@/lib/selectors';
@@ -36,6 +50,7 @@ export function ThreadView({
   onReply,
   onDownload,
   loadImage,
+  onAction,
 }: {
   state: CRMState;
   open: ThreadResponse;
@@ -48,6 +63,7 @@ export function ThreadView({
   onDownload: (attachment: EmailAttachment) => void;
   /** Fetches an image shown inside an email (cid:), or null. */
   loadImage: (attachmentId: string) => Promise<Blob | null>;
+  onAction: (action: ThreadAction) => Promise<void>;
 }) {
   const { thread, messages } = open;
   const label = threadLabel(state, thread);
@@ -63,6 +79,7 @@ export function ThreadView({
         <ArrowLeft size={15} /> Conversations
       </button>
       <div className={styles.threadHead}>
+        {thread.mine && <ThreadTools labels={thread.labels} onAction={onAction} />}
         <h2>{thread.subject}</h2>
         <div className={styles.threadLink}>
           <span className={linked ? undefined : styles.unlinkedLabel}>
@@ -74,8 +91,8 @@ export function ThreadView({
         </div>
         {!linked && (
           <p className={styles.noteBox}>
-            Only Admins and people with access to this mailbox can see this conversation until
-            it&apos;s linked to a project.
+            Only the people whose mailbox it&apos;s in can see this conversation until it&apos;s
+            linked to a project.
           </p>
         )}
       </div>
@@ -344,6 +361,63 @@ function ReplyBox({
           <Send size={15} /> {sending ? 'Sending…' : sentOnce ? 'Reply again' : 'Send reply'}
         </Button>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Gmail-style actions for a conversation in your own mailbox; what's offered depends on where
+ * it is (Inbox, archived, Spam, Trash). Only shown for conversations in your own mailbox.
+ */
+function ThreadTools({
+  labels,
+  onAction,
+}: {
+  labels: string[];
+  onAction: (action: ThreadAction) => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const has = (l: string) => labels.includes(l);
+  const tools: { action: ThreadAction; label: string; icon: ReactNode }[] = has('TRASH')
+    ? [{ action: 'untrash', label: 'Restore from Trash', icon: <Undo2 size={16} /> }]
+    : has('SPAM')
+      ? [
+          { action: 'not_spam', label: 'Not spam', icon: <ShieldCheck size={16} /> },
+          { action: 'trash', label: 'Delete', icon: <Trash2 size={16} /> },
+        ]
+      : [
+          has('INBOX')
+            ? { action: 'archive', label: 'Archive', icon: <Archive size={16} /> }
+            : { action: 'inbox', label: 'Move to Inbox', icon: <Inbox size={16} /> },
+          { action: 'trash', label: 'Delete', icon: <Trash2 size={16} /> },
+          { action: 'spam', label: 'Report spam', icon: <ShieldAlert size={16} /> },
+          has('STARRED')
+            ? {
+                action: 'unstar',
+                label: 'Remove star',
+                icon: <Star size={16} fill="currentColor" />,
+              }
+            : { action: 'star', label: 'Star', icon: <Star size={16} /> },
+          { action: 'unread', label: 'Mark as unread', icon: <MailOpen size={16} /> },
+        ];
+  return (
+    <div className={styles.threadTools} role="toolbar" aria-label="Conversation actions">
+      {tools.map(t => (
+        <button
+          type="button"
+          key={t.action}
+          title={t.label}
+          aria-label={t.label}
+          disabled={busy}
+          className={t.action === 'unstar' ? styles.toolOn : undefined}
+          onClick={() => {
+            setBusy(true);
+            void onAction(t.action).finally(() => setBusy(false));
+          }}
+        >
+          {t.icon}
+        </button>
+      ))}
     </div>
   );
 }

@@ -18,6 +18,7 @@ import {
   htmlToText,
   replyRecipients,
   replySubject,
+  ACTION_LABELS,
   base64Bytes,
   validateOutgoingAttachments,
   ROLE_LABEL,
@@ -41,6 +42,7 @@ import {
   type StaffRecord,
   type TaskInput,
   type TaskStatus,
+  type ThreadAction,
   type ThreadResponse,
   type ThreadSummary,
 } from '@dabaran/shared';
@@ -254,6 +256,34 @@ export class DemoRepository implements CRMRepository {
     return this.threadResponse(thread);
   }
 
+  /** Same label changes as Gmail, on the demo conversation (only if it's in your mailbox). */
+  async threadAction(threadId: string, action: ThreadAction): Promise<ThreadResponse> {
+    const thread = this.readableThread(threadId);
+    const { readable } = this.mailAccess();
+    if (!thread.mailboxIds.some(id => readable.has(id))) {
+      throw new HttpError(
+        400,
+        "This conversation isn't in your mailbox, so it can't be changed here",
+      );
+    }
+    const labels = new Set(thread.labels);
+    if (action === 'trash') {
+      labels.add('TRASH');
+      labels.delete('INBOX');
+    } else if (action === 'untrash') {
+      labels.delete('TRASH');
+      labels.add('INBOX');
+    } else if (action === 'unread') {
+      thread.unread = true;
+    } else {
+      const { add, remove } = ACTION_LABELS[action];
+      add.forEach(l => labels.add(l));
+      remove.forEach(l => labels.delete(l));
+    }
+    thread.labels = [...labels];
+    return this.threadResponse(thread);
+  }
+
   async composeEmail(input: ComposeInput): Promise<ThreadResponse> {
     const mailbox = this.sendingMailbox(input.mailboxId);
     const project = input.projectId
@@ -413,6 +443,7 @@ export class DemoRepository implements CRMRepository {
       mailboxIds: [...thread.mailboxIds],
       // Folders come from your own copies only.
       labels: thread.mailboxIds.some(id => mine.has(id)) ? [...thread.labels] : [],
+      mine: thread.mailboxIds.some(id => mine.has(id)),
     };
   }
 

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   emailDomain,
+  THREAD_ACTIONS,
   replyRecipients,
   replySubject,
   validateOutgoingAttachments,
@@ -10,6 +11,7 @@ import {
   type InboxResponse,
   type OkResponse,
   type ReplyInput,
+  type ThreadAction,
   type ThreadResponse,
 } from '@dabaran/shared';
 import { repo } from '../http/auth';
@@ -17,6 +19,7 @@ import {
   asBody,
   attachmentList,
   optionalBoolean,
+  optionalEnum,
   optionalString,
   requiredString,
   stringList,
@@ -24,6 +27,7 @@ import {
 import { HttpError } from '../http/errors';
 import type { AppConfig } from '../config';
 import type { GoogleAuth } from '../google/auth';
+import { applyThreadAction } from '../google/mailActions';
 import { fetchAttachment, replyContext, sendThroughGmail } from '../google/mailSend';
 import { loadBodies } from '../google/mailSync';
 import { sanitizeComposedHtml } from '../mail/sanitize';
@@ -85,6 +89,30 @@ export function inboxRoutes(config: AppConfig, auth: GoogleAuth | null) {
     await repo(res).markThreadRead(req.params.threadId);
     const body: OkResponse = { ok: true };
     res.json(body);
+  });
+
+  /**
+   * POST /api/inbox/threads/:threadId/action — archive, delete (to Trash), spam, star, mark
+   * unread… on the person's own copies, applied in Gmail (live) or in memory (demo).
+   */
+  inboxRoutes.post('/inbox/threads/:threadId/action', async (req, res) => {
+    const action = optionalEnum<ThreadAction>(asBody(req.body), 'action', THREAD_ACTIONS);
+    if (!action) throw new HttpError(400, '"action" is required');
+    const repository = repo(res);
+    const ctx = mailContext(config, auth, req, BUDGET.send);
+    if (!ctx) {
+      res.json(await repository.threadAction(req.params.threadId, action));
+      return;
+    }
+    // Reading it as the signed-in person proves they may see it.
+    await repository.loadThread(req.params.threadId);
+    await applyThreadAction(ctx, {
+      threadId: req.params.threadId,
+      action,
+      myMailboxes: await repository.myMailboxes(),
+    });
+    const response: ThreadResponse = await repository.loadThread(req.params.threadId);
+    res.json(response);
   });
 
   /** POST /api/inbox/threads/:threadId/link — { projectId } links; { projectId: null } unlinks. */

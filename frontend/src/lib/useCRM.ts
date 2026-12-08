@@ -16,6 +16,8 @@ import {
   type ReplyInput,
   type TaskInput,
   type TaskStatus,
+  type ThreadAction,
+  THREAD_ACTION_DONE,
 } from '@dabaran/shared';
 import { ApiError, createApiClient } from './api';
 import { DEMO_MODE } from './config';
@@ -238,6 +240,8 @@ export function useCRM() {
           () => api.linkThread(threadId, projectId),
           projectId ? `Conversation linked to ${label}` : 'Conversation unlinked',
         ),
+      action: (threadId: string, action: ThreadAction) =>
+        act(() => api.threadAction(threadId, action), THREAD_ACTION_DONE[action]),
       reply: (threadId: string, input: ReplyInput, fromAddress: string) =>
         act(() => api.replyToThread(threadId, input), `Reply sent from the CRM via ${fromAddress}`),
       compose: (input: ComposeInput, fromAddress: string) =>

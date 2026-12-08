@@ -39,6 +39,7 @@ import {
   type Task,
   type TaskInput,
   type TaskStatus,
+  type ThreadAction,
   type ThreadResponse,
   type ThreadSummary,
 } from '@dabaran/shared';
@@ -170,6 +171,13 @@ const toThread = (r: Row): ThreadSummary => ({
   linkSource: r.link_source ?? null,
   mailboxIds: r.mailbox_ids ?? [],
   labels: r.my_labels ?? [],
+  mine: false, // set by the repository from the member's mailboxes
+});
+
+/** Marks a conversation as yours when it's in one of your mailboxes. */
+const withMine = (t: ThreadSummary, mine: ReadonlySet<string>): ThreadSummary => ({
+  ...t,
+  mine: t.mailboxIds.some(id => mine.has(id)),
 });
 
 const toMessage = (r: Row): EmailMessage => ({
@@ -454,9 +462,11 @@ export class SupabaseRepository implements CRMRepository {
           .order('last_message_at', { ascending: false })
           .limit(INBOX_LIMIT),
       ]);
+      const boxes = ((check(mailboxes) ?? []) as Row[]).map(toMailbox);
+      const mine = new Set(boxes.filter(b => b.canRead).map(b => b.id));
       return {
-        mailboxes: ((check(mailboxes) ?? []) as Row[]).map(toMailbox),
-        threads: ((check(threads) ?? []) as Row[]).map(toThread),
+        mailboxes: boxes,
+        threads: ((check(threads) ?? []) as Row[]).map(r => withMine(toThread(r), mine)),
         sendingEnabled: false,
       };
     } catch (e) {
@@ -482,7 +492,11 @@ export class SupabaseRepository implements CRMRepository {
     ]);
     const row = check(thread) as Row | null;
     if (!row) throw new HttpError(404, 'Conversation not found');
-    return { thread: toThread(row), messages: ((check(messages) ?? []) as Row[]).map(toMessage) };
+    const mine = new Set((await this.myMailboxes()).filter(b => b.canRead).map(b => b.id));
+    return {
+      thread: withMine(toThread(row), mine),
+      messages: ((check(messages) ?? []) as Row[]).map(toMessage),
+    };
   }
 
   async myMailboxes(): Promise<Mailbox[]> {
@@ -523,6 +537,10 @@ export class SupabaseRepository implements CRMRepository {
   }
 
   async composeEmail(_input: ComposeInput): Promise<ThreadResponse> {
+    throw new HttpError(503, SENDING_OFF);
+  }
+
+  async threadAction(_threadId: string, _action: ThreadAction): Promise<ThreadResponse> {
     throw new HttpError(503, SENDING_OFF);
   }
 

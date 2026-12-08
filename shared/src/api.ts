@@ -28,6 +28,7 @@
  * | GET    | /api/inbox/threads/:threadId           | –                    | ThreadResponse         |
  * | POST   | /api/inbox/threads/:threadId/read      | –                    | OkResponse             |
  * | POST   | /api/inbox/threads/:threadId/link      | LinkThreadRequest    | ThreadResponse         |
+ * | POST   | /api/inbox/threads/:threadId/action    | ThreadActionRequest  | ThreadResponse         |
  * | POST   | /api/inbox/threads/:threadId/reply     | ReplyInput           | ThreadResponse         |
  * | POST   | /api/inbox/compose                     | ComposeInput         | ThreadResponse         |
  * | PUT    | /api/me/avatar                         | image bytes (*)      | AvatarResponse         |
@@ -53,7 +54,7 @@ import type {
   Task,
   TaskStatus,
 } from './domain';
-import type { EmailMessage, Mailbox, ThreadSummary } from './mail';
+import type { EmailMessage, Mailbox, ThreadAction, ThreadSummary } from './mail';
 
 export const DEMO_USER_HEADER = 'X-Demo-User';
 
@@ -166,6 +167,10 @@ export interface InboxResponse {
 export interface ThreadResponse {
   thread: ThreadSummary;
   messages: EmailMessage[];
+}
+
+export interface ThreadActionRequest {
+  action: ThreadAction;
 }
 
 /** null unlinks the conversation. */

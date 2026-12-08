@@ -24,6 +24,7 @@ import {
   type EmailAttachment,
   type InboxResponse,
   type ReplyInput,
+  type ThreadAction,
   type ThreadResponse,
   type ThreadSummary,
 } from '@dabaran/shared';
@@ -237,6 +238,24 @@ export function InboxPage({ state, inbox }: { state: CRMState; inbox: InboxActio
     return true;
   };
 
+  /**
+   * Archive, delete, spam… Like Gmail, when the conversation leaves the folder you're looking
+   * at (or is marked unread), you go back to the list.
+   */
+  const runAction = async (action: ThreadAction) => {
+    if (!open) return;
+    const result = await inbox.action(open.thread.id, action);
+    if (!result) return;
+    mergeThread(result.thread);
+    if (action === 'unread' || !inSelected(result.thread)) {
+      latestRequest.current = null;
+      setSelectedId(null);
+      setOpen(null);
+    } else {
+      setOpen(result);
+    }
+  };
+
   /** Saves an attachment with its own file name. */
   const download = async (attachment: EmailAttachment) => {
     const blob = await inbox.attachment(attachment.id);
@@ -421,6 +440,7 @@ export function InboxPage({ state, inbox }: { state: CRMState; inbox: InboxActio
               onReply={reply}
               onDownload={download}
               loadImage={inbox.inlineImage}
+              onAction={runAction}
             />
           ) : (
             <div className={styles.mailEmpty}>

@@ -442,6 +442,32 @@ describe('demo mode API', () => {
       await call('POST', '/api/demo/reset');
     });
 
+    test('actions: archive, trash/restore, spam, star, unread; only on your own mail', async () => {
+      await call('POST', '/api/demo/reset');
+      const act = (action: string, user = 'pm-1', id = 'thread-4') =>
+        call<ThreadResponse & ErrorResponse>('POST', `/api/inbox/threads/${id}/action`, user, {
+          action,
+        });
+      const labels = async (action: string) => (await act(action)).body.thread.labels.sort();
+      assert.deepEqual(await labels('archive'), []);
+      assert.deepEqual(await labels('inbox'), ['INBOX']);
+      assert.deepEqual(await labels('trash'), ['TRASH']);
+      assert.deepEqual(await labels('untrash'), ['INBOX']);
+      assert.deepEqual(await labels('spam'), ['SPAM']);
+      assert.deepEqual(await labels('not_spam'), ['INBOX']);
+      assert.deepEqual(await labels('star'), ['INBOX', 'STARRED']);
+      assert.deepEqual(await labels('unstar'), ['INBOX']);
+      await call('POST', '/api/inbox/threads/thread-4/read', 'pm-1');
+      assert.equal((await act('unread')).body.thread.unread, true);
+
+      // Erika can read the linked thread-10, but it isn't in her mailbox.
+      const refused = await act('trash', 'prod-1', 'thread-10');
+      assert.equal(refused.status, 400);
+      assert.match(refused.body.error, /isn't in your mailbox/);
+      assert.equal((await act('explode')).status, 400);
+      await call('POST', '/api/demo/reset');
+    });
+
     test('compose starts a linked conversation', async () => {
       await call('POST', '/api/demo/reset');
       const sent = await call<ThreadResponse>('POST', '/api/inbox/compose', 'pm-1', {

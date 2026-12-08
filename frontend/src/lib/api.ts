@@ -27,6 +27,7 @@ import {
   type ReplyInput,
   type TaskActivityRequest,
   type TaskInput,
+  type ThreadAction,
   type ThreadResponse,
   type UpdateMemberResponse,
   type WorkspaceResponse,
@@ -154,6 +155,12 @@ export function createApiClient(getDemoPersona: () => string) {
     linkThread: (threadId: string, projectId: string | null) =>
       request<ThreadResponse>('POST', `/inbox/threads/${encodeURIComponent(threadId)}/link`, {
         projectId,
+      }),
+
+    /** Archive, delete, spam, star, mark unread… (applied in Gmail too). */
+    threadAction: (threadId: string, action: ThreadAction) =>
+      request<ThreadResponse>('POST', `/inbox/threads/${encodeURIComponent(threadId)}/action`, {
+        action,
       }),
 
     replyToThread: (threadId: string, input: ReplyInput) =>

@@ -3229,3 +3229,34 @@
   margin: 0 0 6px;
   flex: none;
 }
+
+/* ── Inbox: conversation actions (archive, delete, spam, star, unread) ── */
+.threadTools {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  margin: -6px 0 8px;
+}
+
+.threadTools button {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px !important;
+  color: #47516a !important;
+}
+
+.threadTools button:hover:not(:disabled) {
+  background: #f0edff !important;
+  color: #6655e8 !important;
+}
+
+.threadTools button:disabled {
+  opacity: 0.45;
+  cursor: wait;
+}
+
+.threadTools .toolOn {
+  color: #e0a100 !important;
+}

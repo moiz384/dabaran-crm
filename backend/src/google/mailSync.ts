@@ -92,7 +92,7 @@ async function updateMailbox(ctx: MailSyncContext, id: string, changes: Partial<
 }
 
 /** Copies one Gmail conversation into the CRM; drafts and chats are left out (removed). */
-async function ingestThread(
+export async function ingestThread(
   ctx: MailSyncContext,
   gmail: GmailClient,
   box: MailboxRow,

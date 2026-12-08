@@ -18,6 +18,7 @@ import type {
   TaskStatus,
   ThreadResponse,
   Mailbox,
+  ThreadAction,
 } from '@dabaran/shared';
 
 export interface AttachmentSource {
@@ -71,6 +72,8 @@ export interface CRMRepository {
   /** Link to a project (its client comes along), or unlink with null. */
   linkThread(threadId: string, projectId: string | null): Promise<ThreadResponse>;
   replyToThread(threadId: string, input: ReplyInput): Promise<ThreadResponse>;
+  /** Demo mode only; live actions go through Gmail (routes/inbox.ts). */
+  threadAction(threadId: string, action: ThreadAction): Promise<ThreadResponse>;
   /** The connected mailboxes, with what this member may do with each. */
   myMailboxes(): Promise<Mailbox[]>;
   /** Where an attachment can be fetched from, or null if missing or not readable. */

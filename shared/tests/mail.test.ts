@@ -79,7 +79,7 @@ test('sending rules: permission, recipients, body, and internal-only mailboxes',
 });
 
 test('folders follow Gmail: sent-only mail is not in the Inbox; spam and trash stay out', () => {
-  const at = (...labels: string[]) => ({ labels });
+  const at = (...labels: string[]) => ({ labels, mine: true });
   assert.equal(d.inFolder(at('SENT'), 'inbox'), false);
   assert.equal(d.inFolder(at('SENT'), 'sent'), true);
   assert.equal(d.inFolder(at('INBOX', 'SENT', 'STARRED'), 'inbox'), true);
@@ -89,9 +89,10 @@ test('folders follow Gmail: sent-only mail is not in the Inbox; spam and trash s
   assert.equal(d.inFolder(at('SPAM'), 'all'), false);
   assert.equal(d.inFolder(at('SPAM'), 'spam'), true);
   assert.equal(
-    d.inFolder(at(), 'all'),
+    d.inFolder({ labels: [], mine: false }, 'all'),
     false,
     "a colleague's linked conversation isn't in your mail",
   );
+  assert.equal(d.inFolder(at(), 'all'), true, 'archived mail with no labels is still in All mail');
   assert.equal(d.inFolder(at('SENT', 'TRASH'), 'sent'), false);
 });
