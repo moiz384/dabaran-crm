@@ -20,8 +20,15 @@ import { asBody, requiredString } from '../http/body';
 import { HttpError } from '../http/errors';
 import { vercelOidcToken } from './google';
 
-/** Time budgets (functions are capped at 60 seconds, see scripts/build-vercel.mjs). */
-export const BUDGET = { refresh: 30_000, adminSync: 30_000, cron: 45_000, bodies: 20_000 };
+/** Time budgets (functions are capped at 300 seconds, see scripts/build-vercel.mjs). */
+export const BUDGET = {
+  // Requests from the browser go through the website's proxy too: keep them short.
+  refresh: 30_000,
+  adminSync: 30_000,
+  bodies: 20_000,
+  // Scheduled runs come straight from Vercel: up to ~4 of the 5 minutes between runs.
+  cron: 240_000,
+};
 
 export function toStatus(b: MailboxRow): MailboxSyncStatus {
   return {

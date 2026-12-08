@@ -45,15 +45,16 @@ await write(`${FUNCTION_DIR}/.vc-config.json`, {
   handler: 'index.js',
   launcherType: 'Nodejs',
   shouldAddHelpers: false, // Express parses bodies itself
-  maxDuration: 60, // seconds; the Gmail sync stops itself a little earlier
+  maxDuration: 300, // seconds (Vercel Pro); background syncs stop themselves at ~4 minutes
 });
 await write(`${OUTPUT}/config.json`, {
   version: 3,
   routes: [{ src: '/(.*)', dest: '/index' }],
-  // Vercel Cron (UTC). Hobby plans allow once a day. 02:00 UTC = 07:00 in Pakistan.
+  // Vercel Cron (UTC, Vercel Pro). Staff from Google every hour; Gmail every 5 minutes (each run
+  // stops by ~4 minutes, so runs don't overlap).
   crons: [
-    { path: '/api/cron/directory-sync', schedule: '0 2 * * *' },
-    { path: '/api/cron/mail-sync', schedule: '30 2 * * *' },
+    { path: '/api/cron/directory-sync', schedule: '0 * * * *' },
+    { path: '/api/cron/mail-sync', schedule: '*/5 * * * *' },
   ],
 });
 

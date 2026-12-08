@@ -16,7 +16,7 @@ export function cronRoutes(config: AppConfig, auth: GoogleAuth | null) {
   const router = Router();
 
   /**
-   * GET /api/cron/directory-sync — daily. Only continues domains an Admin has already synced
+   * GET /api/cron/directory-sync — hourly. Only continues domains an Admin has already synced
    * by hand from People & Roles (so the first sync is always previewed).
    */
   const requireCron = (authorization: string | undefined) => {
@@ -59,7 +59,10 @@ export function cronRoutes(config: AppConfig, auth: GoogleAuth | null) {
     res.json(body);
   });
 
-  /** GET /api/cron/mail-sync — daily: connect new staff mailboxes and sync what time allows. */
+  /**
+   * GET /api/cron/mail-sync — every 5 minutes: connects the mailboxes of people who have signed
+   * in, continues first imports in the background, and brings in new mail.
+   */
   router.get('/cron/mail-sync', async (req, res) => {
     requireCron(req.header('authorization'));
     const ctx = mailContext(config, auth, req, BUDGET.cron);

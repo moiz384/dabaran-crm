@@ -53,7 +53,7 @@ export function DirectorySyncModal({
         <p className={styles.muted}>
           Roles come from the CRM groups ({ROLES.map(r => `${CRM_ROLE_GROUPS[r]}@`).join(', ')});
           job title and department from each person&apos;s Google profile. Nothing changes until you
-          click Apply. After that the sync runs by itself once a day.
+          click Apply. After that the sync runs by itself every hour.
         </p>
 
         {!preview && !failed && <p className={styles.tableNote}>Reading Google Workspace…</p>}

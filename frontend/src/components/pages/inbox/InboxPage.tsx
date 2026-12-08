@@ -280,7 +280,7 @@ export function InboxPage({ state, inbox }: { state: CRMState; inbox: InboxActio
           {imported !== null && (
             <p className={styles.noteBox}>
               Importing your mail from Gmail (the last year)… {imported.toLocaleString('en-US')}{' '}
-              conversations so far. Keep this page open; it continues next time if you leave.
+              conversations so far. It carries on in the background if you leave this page.
             </p>
           )}
           <div className={styles.fieldSearch}>

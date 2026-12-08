@@ -32,9 +32,8 @@ const when = (iso: string | null) =>
 
 /**
  * Admin: the Gmail mailboxes copied into the shared inbox, their import progress, and shared
- * addresses. On Vercel Hobby the first import runs while this page is open (Import keeps
- * calling the server until everything is in); after that a daily job and opening the Inbox
- * keep mail current.
+ * addresses. A job every 5 minutes imports and syncs them in the background; "Sync shared
+ * mailboxes" runs it now for shared addresses.
  */
 export function MailboxesCard({
   onList,
@@ -100,9 +99,9 @@ export function MailboxesCard({
         <div>
           <h2>Gmail mailboxes</h2>
           <p className={styles.muted}>
-            Each person&apos;s own mailbox is copied in when they sign in and open their Inbox (the
-            last year, without spam, bin, promotions or social mail), and kept current each morning
-            and whenever they open the Inbox. Nobody reads other people&apos;s mail; conversations
+            Each person&apos;s own mailbox is copied in after they first sign in (the last year,
+            without spam, bin, promotions or social mail), then kept current every 5 minutes and
+            whenever they open the Inbox. Nobody reads other people&apos;s mail; conversations
             linked to a project are visible to everyone. Shared addresses are synced from here.
           </p>
         </div>

@@ -213,7 +213,7 @@ export function PeoplePage({
           <p className={styles.tableNote}>
             Showing {rows.length} of {people.length} staff ·{' '}
             {lastSync
-              ? `Last synced from Google Workspace ${syncedAt(lastSync)} (daily)`
+              ? `Last synced from Google Workspace ${syncedAt(lastSync)} (hourly)`
               : 'Not synced from Google Workspace yet'}
           </p>
         )}
@@ -377,7 +377,7 @@ function AddTeammateModal({ synced, onClose }: { synced: boolean; onClose: () =>
         <p className={styles.noteBox}>
           {synced ? (
             <>
-              They appear here at the next daily sync, or straight away with{' '}
+              They appear here within the hour, or straight away with{' '}
               <strong>Sync from Google</strong>.
             </>
           ) : (

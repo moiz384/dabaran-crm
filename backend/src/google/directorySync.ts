@@ -5,7 +5,7 @@
  * department are copied onto the person's CRM profile, and people in no CRM group, suspended
  * or deleted in Google lose CRM access.
  *
- * Writes use the Supabase secret key (there's no signed-in user during the daily sync).
+ * Writes use the Supabase secret key (there's no signed-in user during the hourly sync).
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { crmGroupEmail, emailDomain, type DirectorySyncReport } from '@dabaran/shared';
@@ -35,7 +35,7 @@ function check<T>(result: { data: T; error: { message: string } | null }): T {
   return result.data;
 }
 
-/** Whether this domain has ever been synced (the daily sync only continues an applied one). */
+/** Whether this domain has ever been synced (the hourly sync only continues an applied one). */
 export async function hasBeenSynced(db: SupabaseClient, domain: string): Promise<boolean> {
   const rows = check(
     await db.from('staff_directory').select('email').ilike('email', `%@${domain}`).limit(1),
