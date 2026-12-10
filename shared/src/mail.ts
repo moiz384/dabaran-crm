@@ -190,6 +190,8 @@ export interface EmailMessage {
   from: EmailAddress;
   to: EmailAddress[];
   cc: EmailAddress[];
+  /** Only known for email sent by the company (the sender's own copy). */
+  bcc: EmailAddress[];
   subject: string;
   sentAt: string;
   /**
@@ -211,6 +213,10 @@ export interface ReplyInput {
   html: string;
   /** Also reply to everyone else on the latest message. */
   replyAll?: boolean;
+  /** Extra people to copy, on top of the usual reply recipients. */
+  cc?: string[];
+  /** Blind copies: they receive it, nobody else sees them. */
+  bcc?: string[];
   attachments?: OutgoingAttachment[];
 }
 
@@ -218,6 +224,8 @@ export interface ComposeInput {
   mailboxId: string;
   to: string[];
   cc?: string[];
+  /** Blind copies: they receive it, nobody else sees them. */
+  bcc?: string[];
   subject: string;
   html: string;
   /** Link the new conversation to this project straight away. */
@@ -305,11 +313,29 @@ export function replyRecipients(
   return { to, cc };
 }
 
+/**
+ * Adds typed-in addresses to a recipient list, skipping duplicates and anyone in `exclude`
+ * (e.g. the To list, so nobody gets the same email twice).
+ */
+export function addAddresses(
+  list: EmailAddress[],
+  extra: string[] = [],
+  exclude: EmailAddress[] = [],
+): EmailAddress[] {
+  const seen = new Set([...list, ...exclude].map(a => a.email.trim().toLowerCase()));
+  const added = extra
+    .map(e => e.trim())
+    .filter(e => e && !seen.has(e.toLowerCase()) && (seen.add(e.toLowerCase()), true))
+    .map(email => ({ name: '', email }));
+  return [...list, ...added];
+}
+
 /** Throws a message the user can act on when an email can't be sent. */
 export function validateOutgoingEmail(input: {
   mailbox: Pick<Mailbox, 'address' | 'canSend' | 'canEmailClients' | 'status'>;
   to: string[];
   cc: string[];
+  bcc?: string[];
   html: string;
   subject: string;
   /** Extra domains that count as the company's own (the connected mailboxes' domains). */
@@ -319,7 +345,7 @@ export function validateOutgoingEmail(input: {
   if (!mailbox.canSend)
     throw new Error(`You don't have permission to send from ${mailbox.address}`);
   if (mailbox.status !== 'connected') throw new Error(`${mailbox.address} is not connected`);
-  const recipients = [...input.to, ...input.cc];
+  const recipients = [...input.to, ...input.cc, ...(input.bcc ?? [])];
   if (!input.to.length) throw new Error('Add at least one recipient');
   const invalid = recipients.find(r => !isValidEmail(r));
   if (invalid) throw new Error(`"${invalid}" is not a valid email address`);

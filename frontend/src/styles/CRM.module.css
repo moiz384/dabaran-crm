@@ -3260,3 +3260,147 @@
 .threadTools .toolOn {
   color: #e0a100 !important;
 }
+
+/* ── Inbox: AI suggestions from an email (Analyse email) ── */
+.analysisBar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0 4px;
+  padding: 10px 12px;
+  border: 1px dashed #d6d0fa;
+  border-radius: 10px;
+  background: #faf9ff;
+  font-size: 12px;
+  color: #4d45a8;
+}
+
+.analysisBar span {
+  flex: 1;
+  min-width: 0;
+}
+
+.analysisBar > svg,
+.analysisTitle svg {
+  flex: none;
+  color: #6655e8;
+}
+
+.analysis {
+  margin: 14px 0 4px;
+  padding: 14px 16px;
+  border: 1px solid #e3defd;
+  border-radius: 12px;
+  background: #fbfaff;
+}
+
+.analysisHead {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.analysisHead .textLink {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.analysisTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 800;
+  font-size: 13px;
+}
+
+.analysisSummary {
+  margin: 10px 0;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.analysis .warnBox {
+  margin: 8px 0;
+}
+
+.analysisFacts {
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1fr);
+  gap: 6px 12px;
+  margin: 10px 0;
+  font-size: 12.5px;
+}
+
+.analysisFacts dt {
+  color: #8894a7;
+  font-weight: 700;
+}
+
+.analysisFacts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.analysisFacts small {
+  color: #8894a7;
+}
+
+.analysisActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.analysisTasks {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #ebe7fd;
+}
+
+.analysisTasks h3 {
+  margin: 0 0 8px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #8a97aa;
+}
+
+.analysisTasks ul {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.analysisTasks label {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  cursor: pointer;
+}
+
+.analysisTasks label input {
+  margin-top: 3px;
+}
+
+.analysisTasks label span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12.5px;
+}
+
+.analysisTasks label small {
+  color: #8894a7;
+}
+
+.analysisFoot {
+  margin: 12px 0 0;
+  font-size: 11px;
+  color: #8894a7;
+}

@@ -34,6 +34,7 @@ export function ComposeModal({
   const [mailboxId, setMailboxId] = useState(sendable[0]?.id ?? '');
   const [to, setTo] = useState('');
   const [cc, setCc] = useState('');
+  const [bcc, setBcc] = useState('');
   const [subject, setSubject] = useState('');
   const [projectId, setProjectId] = useState(defaultProjectId ?? '');
   const [html, setHtml] = useState('');
@@ -49,6 +50,7 @@ export function ComposeModal({
       mailboxId,
       to: parseAddressList(to),
       cc: parseAddressList(cc),
+      bcc: parseAddressList(bcc),
       subject: subject.trim(),
       html,
       projectId: projectId || null,
@@ -58,6 +60,7 @@ export function ComposeModal({
         mailbox,
         to: input.to,
         cc: input.cc ?? [],
+        bcc: input.bcc ?? [],
         html,
         subject: input.subject,
         internalDomains: mailboxes.map(m => emailDomain(m.address)),
@@ -101,6 +104,17 @@ export function ComposeModal({
             <span>Cc</span>
             <input value={cc} onChange={e => setCc(e.target.value)} placeholder="Optional" />
           </label>
+        </div>
+        <div className={styles.formRow}>
+          <label className={styles.fieldLabel}>
+            <span>Bcc</span>
+            <input
+              value={bcc}
+              onChange={e => setBcc(e.target.value)}
+              placeholder="Optional · they receive it, nobody else sees them"
+            />
+          </label>
+          <span />
         </div>
         <div className={styles.formRow}>
           <label className={styles.fieldLabel}>

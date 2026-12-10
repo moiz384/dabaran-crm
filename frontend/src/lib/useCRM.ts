@@ -240,6 +240,9 @@ export function useCRM() {
           () => api.linkThread(threadId, projectId),
           projectId ? `Conversation linked to ${label}` : 'Conversation unlinked',
         ),
+      /** The saved analysis (quiet: a missing one isn't an error). */
+      analysis: (threadId: string) => api.getAnalysis(threadId).catch(() => null),
+      analyse: (threadId: string, refresh = false) => act(() => api.analyse(threadId, refresh)),
       action: (threadId: string, action: ThreadAction) =>
         act(() => api.threadAction(threadId, action), THREAD_ACTION_DONE[action]),
       reply: (threadId: string, input: ReplyInput, fromAddress: string) =>

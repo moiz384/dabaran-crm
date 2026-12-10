@@ -40,6 +40,7 @@ import {
   type TaskInput,
   type TaskStatus,
   type ThreadAction,
+  type EmailAnalysis,
   type ThreadResponse,
   type ThreadSummary,
 } from '@dabaran/shared';
@@ -186,6 +187,7 @@ const toMessage = (r: Row): EmailMessage => ({
   from: { name: r.from_name || '', email: r.from_address },
   to: r.to_addresses ?? [],
   cc: r.cc_addresses ?? [],
+  bcc: r.bcc_addresses ?? [],
   subject: r.subject || '',
   sentAt: r.sent_at,
   html: sanitizeReceivedHtml(r.body_html || ''),
@@ -538,6 +540,43 @@ export class SupabaseRepository implements CRMRepository {
 
   async composeEmail(_input: ComposeInput): Promise<ThreadResponse> {
     throw new HttpError(503, SENDING_OFF);
+  }
+
+  async domainHints(domain: string) {
+    const messages = check(
+      await this.db
+        .from('email_messages')
+        .select('thread_id')
+        .ilike('from_address', `%@${domain}`)
+        .limit(300),
+    ) as Row[];
+    const ids = [...new Set((messages ?? []).map(m => m.thread_id as string))];
+    if (!ids.length) return [];
+    const threads = check(
+      await this.db
+        .from('email_threads')
+        .select('client_id, project_id')
+        .in('id', ids)
+        .not('client_id', 'is', null),
+    ) as Row[];
+    return (threads ?? []).map(t => ({ clientId: t.client_id, projectId: t.project_id ?? null }));
+  }
+
+  /** Row Level Security only returns it if the member may read the conversation. */
+  async latestAnalysis(threadId: string): Promise<EmailAnalysis | null> {
+    const rows = check(
+      await this.db
+        .from('email_analyses')
+        .select('result')
+        .eq('thread_id', threadId)
+        .order('created_at', { ascending: false })
+        .limit(1),
+    ) as Row[];
+    return (rows?.[0]?.result as EmailAnalysis | undefined) ?? null;
+  }
+
+  async saveAnalysis(_analysis: EmailAnalysis): Promise<void> {
+    throw new HttpError(500, 'Analyses are saved by the server');
   }
 
   async threadAction(_threadId: string, _action: ThreadAction): Promise<ThreadResponse> {

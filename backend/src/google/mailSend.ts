@@ -69,6 +69,7 @@ export async function sendThroughGmail(
     mailbox: Pick<Mailbox, 'id' | 'address' | 'displayName'>;
     to: EmailAddress[];
     cc: EmailAddress[];
+    bcc?: EmailAddress[];
     subject: string;
     /** Already cleaned editor HTML. */
     html: string;
@@ -86,6 +87,7 @@ export async function sendThroughGmail(
     from: { name: input.mailbox.displayName, email: input.mailbox.address },
     to: input.to,
     cc: input.cc,
+    bcc: input.bcc ?? [],
     subject: input.subject,
     html,
     text,

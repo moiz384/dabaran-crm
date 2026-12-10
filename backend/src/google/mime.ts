@@ -16,6 +16,8 @@ export interface MimeEmail {
   from: EmailAddress;
   to: EmailAddress[];
   cc: EmailAddress[];
+  /** Gmail delivers to these and removes the header from everyone else's copy. */
+  bcc?: EmailAddress[];
   subject: string;
   html: string;
   text: string;
@@ -63,6 +65,7 @@ export function buildMime(email: MimeEmail, messageId = newMessageId(email.from.
     `From: ${formatAddress(email.from)}`,
     `To: ${email.to.map(formatAddress).join(', ')}`,
     ...(email.cc.length ? [`Cc: ${email.cc.map(formatAddress).join(', ')}`] : []),
+    ...(email.bcc?.length ? [`Bcc: ${email.bcc.map(formatAddress).join(', ')}`] : []),
     `Subject: ${encodeHeader(email.subject)}`,
     `Message-ID: ${messageId}`,
     `Date: ${new Date().toUTCString().replace('GMT', '+0000')}`,

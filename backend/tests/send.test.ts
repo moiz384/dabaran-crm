@@ -69,6 +69,30 @@ test('a reply: headers, both versions of the text, and an attachment', () => {
   assert.doesNotMatch(toGmailRaw(mime), /[+/=]/);
 });
 
+test('Bcc is written as a header (Gmail delivers it and strips it for everyone else)', () => {
+  const mime = buildMime({
+    from: { name: '', email: 'ayra@dabaran.com' },
+    to: [{ name: '', email: 't@client.com' }],
+    cc: [],
+    bcc: [{ name: 'Boss', email: 'boss@dabaran.com' }],
+    subject: 'x',
+    html: '<p>x</p>',
+    text: 'x',
+  });
+  assert.match(mime, /\r\nBcc: "Boss" <boss@dabaran\.com>\r\n/);
+  assert.doesNotMatch(
+    buildMime({
+      from: { name: '', email: 'a@b.com' },
+      to: [{ name: '', email: 'c@d.com' }],
+      cc: [],
+      subject: 'x',
+      html: 'x',
+      text: 'x',
+    }),
+    /Bcc:/,
+  );
+});
+
 test('the quote looks like Gmail’s, and keeps the earlier formatting safely', () => {
   const q = quoteBlock({
     internetMessageId: '<m@x>',

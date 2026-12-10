@@ -14,6 +14,7 @@ import {
   type AvatarResponse,
   type CreateProjectResponse,
   type CreateTaskResponse,
+  type AnalysisResponse,
   type ErrorResponse,
   type GoogleStatusResponse,
   type InboxResponse,
@@ -41,6 +42,7 @@ const DEMO: AppConfig = {
   supabaseServiceRoleKey: '',
   googleDirectoryAdmins: [],
   cronSecret: '',
+  anthropicApiKey: '',
 };
 const LIVE_UNCONFIGURED: AppConfig = { ...DEMO, demoMode: false };
 
@@ -376,6 +378,37 @@ describe('demo mode API', () => {
       assert.equal(sent.sentById, 'pm-1');
       assert.equal(sent.html, '<p>Thursday <b>works</b></p>');
 
+      // Extra Cc and a Bcc on a reply; an invalid Bcc is refused.
+      const copied = await call<ThreadResponse>(
+        'POST',
+        '/api/inbox/threads/thread-1/reply',
+        'pm-1',
+        {
+          mailboxId: 'mb-projects',
+          html: '<p>Copying the team</p>',
+          cc: ['nadia@dabaran.example', 'taylor@paramountlimo.example'],
+          bcc: ['alex@dabaran.example'],
+        },
+      );
+      const copy = copied.body.messages[copied.body.messages.length - 1];
+      assert.deepEqual(
+        copy.cc.map(a => a.email),
+        ['nadia@dabaran.example'],
+      );
+      assert.deepEqual(
+        copy.bcc.map(a => a.email),
+        ['alex@dabaran.example'],
+      );
+      const badBcc = await call<ErrorResponse>('POST', '/api/inbox/compose', 'pm-1', {
+        mailboxId: 'mb-projects',
+        to: ['a@client.example'],
+        bcc: ['not-an-email'],
+        subject: 'Hi',
+        html: '<p>Hi</p>',
+      });
+      assert.equal(badBcc.status, 400);
+      assert.match(badBcc.body.error, /not a valid email/);
+
       // Ayra can't send from Nadia's personal mailbox.
       const denied = await call<ErrorResponse>(
         'POST',
@@ -465,6 +498,62 @@ describe('demo mode API', () => {
       assert.equal(refused.status, 400);
       assert.match(refused.body.error, /isn't in your mailbox/);
       assert.equal((await act('explode')).status, 400);
+      await call('POST', '/api/demo/reset');
+    });
+
+    test('analysis: built-in rules, saved and reused, re-analysed on request', async () => {
+      await call('POST', '/api/demo/reset');
+      const none = await call<AnalysisResponse>(
+        'GET',
+        '/api/inbox/threads/thread-4/analysis',
+        'pm-1',
+      );
+      assert.equal(none.body.analysis, null);
+
+      const run = async (refresh = false) => {
+        const res = await fetch(base + '/api/inbox/threads/thread-4/analysis', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', [DEMO_USER_HEADER]: 'pm-1' },
+          body: JSON.stringify({ refresh }),
+        });
+        return (await res.json()) as AnalysisResponse; // leading keep-alive spaces are valid JSON
+      };
+      const first = await run();
+      assert.equal(first.analysis?.kind, 'new_project_request');
+      assert.equal(first.analysis?.model, 'rules');
+      assert.equal(first.analysis?.project.category, 'Development');
+      assert.match(first.analysis?.tasks[0]?.title ?? '', /^Provide a quote for a new website/);
+      const again = await run();
+      assert.equal(
+        again.analysis?.analysedAt,
+        first.analysis?.analysedAt,
+        'reused, not paid for twice',
+      );
+      await new Promise(r => setTimeout(r, 5));
+      const redone = await run(true);
+      assert.notEqual(redone.analysis?.analysedAt, first.analysis?.analysedAt);
+      const saved = await call<AnalysisResponse>(
+        'GET',
+        '/api/inbox/threads/thread-4/analysis',
+        'pm-1',
+      );
+      assert.equal(saved.body.analysis?.analysedAt, redone.analysis?.analysedAt);
+
+      // Learns from linking: Taylor's earlier conversation is linked to Paramount Limo · PPC.
+      const known = await fetch(base + '/api/inbox/threads/thread-1/analysis', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', [DEMO_USER_HEADER]: 'pm-1' },
+        body: '{}',
+      });
+      const knownBody = (await known.json()) as AnalysisResponse;
+      assert.equal(knownBody.analysis?.client.matchedClientId, 'client-1');
+      assert.equal(knownBody.analysis?.project.matchedProjectId, 'project-1');
+
+      // Someone who can't read the conversation can't analyse it either.
+      assert.equal(
+        (await call('POST', '/api/inbox/threads/thread-5/analysis', 'pm-1', {})).status,
+        404,
+      );
       await call('POST', '/api/demo/reset');
     });
 

@@ -14,7 +14,9 @@ import {
   Undo2,
 } from 'lucide-react';
 import {
+  addAddresses,
   addressLabel,
+  parseAddressList,
   emailDomain,
   replyRecipients,
   replySubject,
@@ -32,6 +34,7 @@ import { findMember } from '@/lib/selectors';
 import { Avatar, Button } from '@/components/ui';
 import { fileSize, fullTime, threadLabel } from './inboxFormat';
 import { MessageBody } from './MessageBody';
+import { AnalysisPanel, type AnalysisActions, type CrmActions } from './AnalysisPanel';
 import { AttachmentChips } from './AttachmentChips';
 import { RichEditor } from './RichEditor';
 import { useAttachments } from './useAttachments';
@@ -51,6 +54,9 @@ export function ThreadView({
   onDownload,
   loadImage,
   onAction,
+  analysis,
+  crm,
+  onLinkProject,
 }: {
   state: CRMState;
   open: ThreadResponse;
@@ -64,6 +70,9 @@ export function ThreadView({
   /** Fetches an image shown inside an email (cid:), or null. */
   loadImage: (attachmentId: string) => Promise<Blob | null>;
   onAction: (action: ThreadAction) => Promise<void>;
+  analysis: AnalysisActions;
+  crm: CrmActions;
+  onLinkProject: (projectId: string) => Promise<void>;
 }) {
   const { thread, messages } = open;
   const label = threadLabel(state, thread);
@@ -96,6 +105,14 @@ export function ThreadView({
           </p>
         )}
       </div>
+
+      <AnalysisPanel
+        state={state}
+        thread={thread}
+        analysis={analysis}
+        crm={crm}
+        onLink={onLinkProject}
+      />
 
       <div className={styles.messageList}>
         {messages.map((m, i) => {
@@ -189,6 +206,7 @@ function MessageItem({
           <p className={styles.messageMeta}>
             To {list(m.to) || '—'}
             {m.cc.length > 0 && <> · Cc {list(m.cc)}</>}
+            {m.bcc.length > 0 && <> · Bcc {list(m.bcc)}</>}
             {sender && <> · Sent from the CRM by {sender.name}</>}
           </p>
           <MessageBody
@@ -243,6 +261,9 @@ function ReplyBox({
     sendable[0];
   const [mailboxId, setMailboxId] = useState(preferred?.id ?? '');
   const [replyAll, setReplyAll] = useState(false);
+  const [showCopies, setShowCopies] = useState(false);
+  const [extraCc, setExtraCc] = useState('');
+  const [bcc, setBcc] = useState('');
   const [html, setHtml] = useState('');
   const [resetKey, setResetKey] = useState(0);
   const [problem, setProblem] = useState('');
@@ -250,10 +271,13 @@ function ReplyBox({
   const [sentOnce, setSentOnce] = useState(false);
 
   const mailbox = sendable.find(m => m.id === mailboxId);
-  const recipients = useMemo(
-    () => (mailbox ? replyRecipients(messages, mailbox.address, replyAll) : { to: [], cc: [] }),
-    [messages, mailbox, replyAll],
-  );
+  const recipients = useMemo(() => {
+    const base = mailbox
+      ? replyRecipients(messages, mailbox.address, replyAll)
+      : { to: [], cc: [] };
+    const cc = addAddresses(base.cc, parseAddressList(extraCc), base.to);
+    return { to: base.to, cc, bcc: addAddresses([], parseAddressList(bcc), [...base.to, ...cc]) };
+  }, [messages, mailbox, replyAll, extraCc, bcc]);
   const canWrite = sendingEnabled && Boolean(mailbox);
   const files = useAttachments();
 
@@ -264,6 +288,7 @@ function ReplyBox({
         mailbox,
         to: recipients.to.map(a => a.email),
         cc: recipients.cc.map(a => a.email),
+        bcc: recipients.bcc.map(a => a.email),
         html,
         subject: replySubject(messages[messages.length - 1]?.subject ?? ''),
         internalDomains: mailboxes.map(m => emailDomain(m.address)),
@@ -275,12 +300,24 @@ function ReplyBox({
     setProblem('');
     setSending(true);
     const attachments = await files.toPayload();
-    const sent = await onReply({ mailboxId, html, replyAll, attachments }, mailbox.address);
+    const sent = await onReply(
+      {
+        mailboxId,
+        html,
+        replyAll,
+        cc: parseAddressList(extraCc),
+        bcc: parseAddressList(bcc),
+        attachments,
+      },
+      mailbox.address,
+    );
     setSending(false);
     if (sent) {
       setSentOnce(true);
       setResetKey(k => k + 1);
       files.clear();
+      setExtraCc('');
+      setBcc('');
     }
   };
 
@@ -326,7 +363,36 @@ function ReplyBox({
         <p className={styles.messageMeta}>
           To {list(recipients.to) || '—'}
           {recipients.cc.length > 0 && <> · Cc {list(recipients.cc)}</>}
+          {recipients.bcc.length > 0 && <> · Bcc {list(recipients.bcc)}</>}
+          {!showCopies && (
+            <>
+              {' · '}
+              <button type="button" className={styles.textLink} onClick={() => setShowCopies(true)}>
+                Cc / Bcc
+              </button>
+            </>
+          )}
         </p>
+      )}
+      {showCopies && (
+        <div className={styles.formRow}>
+          <label className={styles.fieldLabel}>
+            <span>Also Cc</span>
+            <input
+              value={extraCc}
+              onChange={e => setExtraCc(e.target.value)}
+              placeholder="name@company.com"
+            />
+          </label>
+          <label className={styles.fieldLabel}>
+            <span>Bcc</span>
+            <input
+              value={bcc}
+              onChange={e => setBcc(e.target.value)}
+              placeholder="They receive it, nobody else sees them"
+            />
+          </label>
+        </div>
       )}
       <RichEditor
         label="Reply"

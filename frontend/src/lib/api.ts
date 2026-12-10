@@ -6,6 +6,7 @@
  */
 import {
   DEMO_USER_HEADER,
+  type AnalysisResponse,
   type AssignPMResponse,
   type AuditResponse,
   type AvatarResponse,
@@ -171,6 +172,24 @@ export function createApiClient(getDemoPersona: () => string) {
       ),
 
     composeEmail: (input: ComposeInput) => request<ThreadResponse>('POST', '/inbox/compose', input),
+
+    /** The saved AI analysis of a conversation, if any (free). */
+    getAnalysis: (threadId: string) =>
+      request<AnalysisResponse>('GET', `/inbox/threads/${encodeURIComponent(threadId)}/analysis`),
+
+    /**
+     * Claude analyses the conversation (can take up to a minute). The server answers at once and
+     * keeps the line open, so errors arrive in the body as { error, status }.
+     */
+    analyse: async (threadId: string, refresh: boolean): Promise<AnalysisResponse> => {
+      const body = await request<AnalysisResponse | (ErrorResponse & { status?: number })>(
+        'POST',
+        `/inbox/threads/${encodeURIComponent(threadId)}/analysis`,
+        { refresh },
+      );
+      if ('error' in body) throw new ApiError(body.status ?? 500, body.error);
+      return body;
+    },
 
     /** An attachment's file (fetched from Gmail by the API). */
     downloadAttachment: async (attachmentId: string): Promise<Blob> => {

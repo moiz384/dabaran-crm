@@ -19,6 +19,7 @@ import type {
   ThreadResponse,
   Mailbox,
   ThreadAction,
+  EmailAnalysis,
 } from '@dabaran/shared';
 
 export interface AttachmentSource {
@@ -72,6 +73,12 @@ export interface CRMRepository {
   /** Link to a project (its client comes along), or unlink with null. */
   linkThread(threadId: string, projectId: string | null): Promise<ThreadResponse>;
   replyToThread(threadId: string, input: ReplyInput): Promise<ThreadResponse>;
+  /** Clients/projects of linked conversations the member can see from an email domain. */
+  domainHints(domain: string): Promise<{ clientId: string; projectId: string | null }[]>;
+  /** The newest AI analysis of a conversation the member can read, or null. */
+  latestAnalysis(threadId: string): Promise<EmailAnalysis | null>;
+  /** Demo mode only; live analyses are written by the server (routes/inbox.ts). */
+  saveAnalysis(analysis: EmailAnalysis): Promise<void>;
   /** Demo mode only; live actions go through Gmail (routes/inbox.ts). */
   threadAction(threadId: string, action: ThreadAction): Promise<ThreadResponse>;
   /** The connected mailboxes, with what this member may do with each. */

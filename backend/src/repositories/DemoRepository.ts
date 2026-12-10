@@ -18,6 +18,7 @@ import {
   htmlToText,
   replyRecipients,
   replySubject,
+  addAddresses,
   ACTION_LABELS,
   base64Bytes,
   validateOutgoingAttachments,
@@ -43,6 +44,7 @@ import {
   type TaskInput,
   type TaskStatus,
   type ThreadAction,
+  type EmailAnalysis,
   type ThreadResponse,
   type ThreadSummary,
 } from '@dabaran/shared';
@@ -247,13 +249,36 @@ export class DemoRepository implements CRMRepository {
     const thread = this.readableThread(threadId);
     const mailbox = this.sendingMailbox(input.mailboxId);
     const earlier = this.messagesOf(thread.id);
-    const { to, cc } = replyRecipients(earlier, mailbox.address, input.replyAll === true);
+    const reply = replyRecipients(earlier, mailbox.address, input.replyAll === true);
+    const cc = addAddresses(reply.cc, input.cc, reply.to);
+    const bcc = addAddresses([], input.bcc, [...reply.to, ...cc]);
     const subject = replySubject(earlier[earlier.length - 1]?.subject ?? '');
-    this.send(thread, mailbox, to, cc, subject, input.html, input.attachments ?? []);
+    this.send(thread, mailbox, reply.to, cc, bcc, subject, input.html, input.attachments ?? []);
     thread.unread = false;
     if (!thread.labels.includes('SENT')) thread.labels.push('SENT');
     if (!thread.mailboxIds.includes(mailbox.id)) thread.mailboxIds.push(mailbox.id);
     return this.threadResponse(thread);
+  }
+
+  async domainHints(domain: string) {
+    const { readable } = this.mailAccess();
+    const threadIds = new Set(
+      this.store.mail.messages
+        .filter(m => m.from.email.toLowerCase().endsWith(`@${domain}`))
+        .map(m => m.threadId),
+    );
+    return this.store.mail.threads
+      .filter(t => threadIds.has(t.id) && t.clientId && canReadThread(t, readable))
+      .map(t => ({ clientId: t.clientId!, projectId: t.projectId }));
+  }
+
+  async latestAnalysis(threadId: string) {
+    this.readableThread(threadId);
+    return this.store.mail.analyses[threadId] ?? null;
+  }
+
+  async saveAnalysis(analysis: EmailAnalysis) {
+    this.store.mail.analyses[analysis.threadId] = analysis;
   }
 
   /** Same label changes as Gmail, on the demo conversation (only if it's in your mailbox). */
@@ -306,6 +331,7 @@ export class DemoRepository implements CRMRepository {
       mailbox,
       input.to.map(asAddress),
       (input.cc ?? []).map(asAddress),
+      (input.bcc ?? []).map(asAddress),
       input.subject.trim(),
       input.html,
       input.attachments ?? [],
@@ -380,6 +406,7 @@ export class DemoRepository implements CRMRepository {
     mailbox: Mailbox,
     to: EmailAddress[],
     cc: EmailAddress[],
+    bcc: EmailAddress[],
     subject: string,
     rawHtml: string,
     files: OutgoingAttachment[] = [],
@@ -389,6 +416,7 @@ export class DemoRepository implements CRMRepository {
       mailbox,
       to: to.map(a => a.email),
       cc: cc.map(a => a.email),
+      bcc: bcc.map(a => a.email),
       html,
       subject,
       internalDomains: this.store.mail.mailboxes.map(m => emailDomain(m.address)),
@@ -400,6 +428,7 @@ export class DemoRepository implements CRMRepository {
       from: { name: mailbox.displayName, email: mailbox.address },
       to,
       cc,
+      bcc,
       subject,
       sentAt: new Date().toISOString(),
       html,

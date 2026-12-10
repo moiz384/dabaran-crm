@@ -2,7 +2,7 @@
  * Illustrative email for DEMO_MODE's shared inbox (Figma W24–W26).
  * People, companies and addresses are fictional; times are relative to when the demo starts.
  */
-import type { EmailAddress, EmailMessage, Mailbox } from '@dabaran/shared';
+import type { EmailAddress, EmailAnalysis, EmailMessage, Mailbox } from '@dabaran/shared';
 
 /** A mailbox plus who may use it (live mode keeps this in mailbox_permissions). */
 export interface DemoMailbox extends Omit<Mailbox, 'canRead' | 'canSend'> {
@@ -27,6 +27,8 @@ export interface DemoMail {
   threads: DemoThread[];
   /** Every message of every thread. */
   messages: EmailMessage[];
+  /** AI analyses by thread id (demo mode keeps them in memory). */
+  analyses: Record<string, EmailAnalysis>;
 }
 
 const MANAGERS = ['senior-1', 'senior-2', 'pm-1', 'pm-2', 'pm-3', 'pm-4'];
@@ -61,6 +63,7 @@ export function seedMail(now = Date.now()): DemoMail {
     from,
     to,
     cc: [],
+    bcc: [],
     subject,
     sentAt: ago(hoursAgo),
     html,
@@ -80,6 +83,7 @@ export function seedMail(now = Date.now()): DemoMail {
   const bilal = addr('Bilal Qureshi', 'bilal@kinetic-flow.example');
 
   return {
+    analyses: {},
     mailboxes: [
       {
         id: 'mb-projects',

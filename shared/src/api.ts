@@ -29,6 +29,8 @@
  * | POST   | /api/inbox/threads/:threadId/read      | –                    | OkResponse             |
  * | POST   | /api/inbox/threads/:threadId/link      | LinkThreadRequest    | ThreadResponse         |
  * | POST   | /api/inbox/threads/:threadId/action    | ThreadActionRequest  | ThreadResponse         |
+ * | GET    | /api/inbox/threads/:threadId/analysis  | –                    | AnalysisResponse       |
+ * | POST   | /api/inbox/threads/:threadId/analysis  | AnalyseRequest       | AnalysisResponse       |
  * | POST   | /api/inbox/threads/:threadId/reply     | ReplyInput           | ThreadResponse         |
  * | POST   | /api/inbox/compose                     | ComposeInput         | ThreadResponse         |
  * | PUT    | /api/me/avatar                         | image bytes (*)      | AvatarResponse         |

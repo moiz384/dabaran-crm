@@ -35,6 +35,7 @@ import { Card, PageHeading } from '@/components/ui';
 import { ComposeModal } from './ComposeModal';
 import { LinkThreadModal } from './LinkThreadModal';
 import { listTime, threadLabel } from './inboxFormat';
+import type { CrmActions } from './AnalysisPanel';
 import { ThreadView } from './ThreadView';
 import styles from '@/styles/CRM.module.css';
 
@@ -68,7 +69,15 @@ const newestFirst = (a: ThreadSummary, b: ThreadSummary) =>
  * Shared inbox (Figma W24–W26): project folders, conversations, and the open conversation
  * with its reply box. Mail comes from the connected Google Workspace mailboxes.
  */
-export function InboxPage({ state, inbox }: { state: CRMState; inbox: InboxActions }) {
+export function InboxPage({
+  state,
+  inbox,
+  crm,
+}: {
+  state: CRMState;
+  inbox: InboxActions;
+  crm: CrmActions;
+}) {
   const [data, setData] = useState<InboxResponse | null>(null);
   const [folder, setFolder] = useState<Folder>('inbox');
   const [folderQuery, setFolderQuery] = useState('');
@@ -276,7 +285,7 @@ export function InboxPage({ state, inbox }: { state: CRMState; inbox: InboxActio
     const result = await inbox.link(
       open.thread.id,
       projectId,
-      project ? projectTitle(state, project) : '',
+      project ? projectTitle(state, project) : 'the new project',
     );
     if (!result) return;
     setOpen(result);
@@ -441,6 +450,9 @@ export function InboxPage({ state, inbox }: { state: CRMState; inbox: InboxActio
               onDownload={download}
               loadImage={inbox.inlineImage}
               onAction={runAction}
+              analysis={{ load: inbox.analysis, analyse: inbox.analyse }}
+              crm={crm}
+              onLinkProject={link}
             />
           ) : (
             <div className={styles.mailEmpty}>

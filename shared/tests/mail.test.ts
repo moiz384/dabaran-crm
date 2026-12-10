@@ -96,3 +96,32 @@ test('folders follow Gmail: sent-only mail is not in the Inbox; spam and trash s
   assert.equal(d.inFolder(at(), 'all'), true, 'archived mail with no labels is still in All mail');
   assert.equal(d.inFolder(at('SENT', 'TRASH'), 'sent'), false);
 });
+
+test('extra Cc/Bcc: no duplicates, nobody twice', () => {
+  const to = [{ name: 'T', email: 'taylor@client.com' }];
+  assert.deepEqual(
+    d
+      .addAddresses([], ['boss@client.com', 'Taylor@client.com', 'boss@client.com', ' '], to)
+      .map(a => a.email),
+    ['boss@client.com'],
+  );
+  const internal = {
+    address: 'ops@kinetic-flow.com',
+    canSend: true,
+    canEmailClients: false,
+    status: 'connected' as const,
+  };
+  assert.throws(
+    () =>
+      d.validateOutgoingEmail({
+        mailbox: internal,
+        to: ['nadia@dabaran.com'],
+        cc: [],
+        bcc: ['client@acme.example'],
+        html: '<p>x</p>',
+        subject: 's',
+      }),
+    /internal email only/,
+    'Bcc counts for the internal-only rule too',
+  );
+});

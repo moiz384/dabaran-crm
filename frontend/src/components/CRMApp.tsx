@@ -147,7 +147,18 @@ export default function CRMApp() {
       }
 
       case 'inbox':
-        return <InboxPage state={state} inbox={store.inbox} />;
+        return (
+          <InboxPage
+            state={state}
+            inbox={store.inbox}
+            crm={{
+              actor,
+              createClient: store.addClientAction,
+              createProject: store.createProjectAction,
+              createTask: store.createTaskAction,
+            }}
+          />
+        );
 
       case 'notifications':
         return (

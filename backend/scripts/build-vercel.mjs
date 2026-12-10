@@ -46,6 +46,7 @@ await write(`${FUNCTION_DIR}/.vc-config.json`, {
   launcherType: 'Nodejs',
   shouldAddHelpers: false, // Express parses bodies itself
   maxDuration: 300, // seconds (Vercel Pro); background syncs stop themselves at ~4 minutes
+  supportsResponseStreaming: true, // email analysis sends its answer when Claude finishes
 });
 await write(`${OUTPUT}/config.json`, {
   version: 3,
