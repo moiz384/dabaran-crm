@@ -6,12 +6,25 @@ import * as d from '../src/index';
 const a = (email: string, name = '') => ({ name, email });
 
 test('who can read a conversation', () => {
-  const linked = { projectId: 'p1', clientId: 'c1', mailboxIds: ['mb-x'] };
-  const unlinked = { projectId: null, clientId: null, mailboxIds: ['mb-x'] };
+  const linked = { projectId: 'p1', clientId: 'c1', mailboxIds: ['mb-x'], assignedTo: null };
+  const unlinked = { projectId: null, clientId: null, mailboxIds: ['mb-x'], assignedTo: null };
   const none = new Set<string>();
-  assert.equal(d.canReadThread(linked, none), true);
-  assert.equal(d.canReadThread(unlinked, none), false);
-  assert.equal(d.canReadThread(unlinked, new Set(['mb-x'])), true);
+  assert.equal(d.canReadThread(linked, none, 'u1'), true);
+  assert.equal(d.canReadThread(unlinked, none, 'u1'), false);
+  assert.equal(d.canReadThread(unlinked, new Set(['mb-x']), 'u1'), true);
+  // Assigned to you: readable even though it's in someone else's mailbox.
+  assert.equal(d.canReadThread({ ...unlinked, assignedTo: 'u1' }, none, 'u1'), true);
+  assert.equal(d.canReadThread({ ...unlinked, assignedTo: 'u2' }, none, 'u1'), false);
+});
+
+test('tag names and colors', () => {
+  assert.deepEqual(d.validateTagInput('  Needs   design ', 'pink'), {
+    name: 'Needs design',
+    color: 'pink',
+  });
+  assert.throws(() => d.validateTagInput('   ', 'red'), /Name the tag/);
+  assert.throws(() => d.validateTagInput('x'.repeat(31), 'red'), /30 characters/);
+  assert.throws(() => d.validateTagInput('Design', 'neon'), /tag colors/);
 });
 
 test('reply goes to the latest sender; reply all adds the others, never ourselves', () => {

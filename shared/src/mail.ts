@@ -5,10 +5,14 @@
  * Mail is copied in from the company's Google Workspace mailboxes by the Gmail sync. One
  * conversation is one thread, even when the same emails sit in several mailboxes.
  *
- * Who can read a conversation (same rule as can_read_thread in 0008_own_mail_only.sql):
+ * Who can read a conversation (same rule as can_read_thread in 0012_email_triage.sql):
  *   linked to a project or client → every active staff member (everyone sees every project)
- *   not linked yet                → the owners of its mailboxes, and people given access to a
- *                                   shared mailbox. Admins don't read other people's mail.
+ *   not linked yet                → the owners of its mailboxes, people given access to a
+ *                                   shared mailbox, and the person it's assigned to.
+ *                                   Admins don't read other people's mail.
+ *
+ * Triage: a conversation can be assigned to one staff member and carry any number of the
+ * company-wide colored tags (Urgent, Needs reply…). Both are shared: everyone sees the same.
  */
 import { emailDomain, isCompanyEmail } from './domain';
 
@@ -63,6 +67,46 @@ export interface ThreadSummary {
    * so this, not `labels`, says whether it's yours.
    */
   mine: boolean;
+  /** The staff member it's assigned to, who it was assigned by, and when. */
+  assignedTo: string | null;
+  assignedBy: string | null;
+  assignedAt: string | null;
+  /** Tags on it, in the order they were added. */
+  tagIds: string[];
+}
+
+/** Tag colors (the chip styles in the app). */
+export type TagColor =
+  'red' | 'orange' | 'amber' | 'green' | 'teal' | 'blue' | 'violet' | 'pink' | 'gray';
+export const TAG_COLORS: TagColor[] = [
+  'red',
+  'orange',
+  'amber',
+  'green',
+  'teal',
+  'blue',
+  'violet',
+  'pink',
+  'gray',
+];
+export const TAG_NAME_MAX = 30;
+
+/** A shared, company-wide label for conversations. */
+export interface EmailTag {
+  id: string;
+  name: string;
+  color: TagColor;
+  /** Who made it (they, or an Admin, may delete it). null for the starting set. */
+  createdBy: string | null;
+}
+
+/** Throws a message the user can act on when a tag can't be created. */
+export function validateTagInput(name: string, color: string): { name: string; color: TagColor } {
+  const clean = name.replace(/\s+/g, ' ').trim();
+  if (!clean) throw new Error('Name the tag');
+  if (clean.length > TAG_NAME_MAX) throw new Error(`Keep tag names to ${TAG_NAME_MAX} characters`);
+  if (!TAG_COLORS.includes(color as TagColor)) throw new Error('Choose one of the tag colors');
+  return { name: clean, color: color as TagColor };
 }
 
 /** Things a person can do to a conversation in their own mailbox (applied in Gmail too). */
@@ -272,12 +316,14 @@ export function htmlToText(html: string): string {
     .trim();
 }
 
-/** Same rule as can_read_thread in 0008_own_mail_only.sql. */
+/** Same rule as can_read_thread in 0012_email_triage.sql. */
 export function canReadThread(
-  thread: Pick<ThreadSummary, 'projectId' | 'clientId' | 'mailboxIds'>,
+  thread: Pick<ThreadSummary, 'projectId' | 'clientId' | 'mailboxIds' | 'assignedTo'>,
   readableMailboxIds: ReadonlySet<string>,
+  viewerId: string,
 ): boolean {
   if (thread.projectId || thread.clientId) return true;
+  if (thread.assignedTo && thread.assignedTo === viewerId) return true;
   return thread.mailboxIds.some(id => readableMailboxIds.has(id));
 }
 

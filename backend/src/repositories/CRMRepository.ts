@@ -19,7 +19,8 @@ import type {
   ThreadResponse,
   Mailbox,
   ThreadAction,
-  EmailAnalysis,
+  EmailTag,
+  TagColor,
 } from '@dabaran/shared';
 
 export interface AttachmentSource {
@@ -73,12 +74,16 @@ export interface CRMRepository {
   /** Link to a project (its client comes along), or unlink with null. */
   linkThread(threadId: string, projectId: string | null): Promise<ThreadResponse>;
   replyToThread(threadId: string, input: ReplyInput): Promise<ThreadResponse>;
-  /** Clients/projects of linked conversations the member can see from an email domain. */
-  domainHints(domain: string): Promise<{ clientId: string; projectId: string | null }[]>;
-  /** The newest AI analysis of a conversation the member can read, or null. */
-  latestAnalysis(threadId: string): Promise<EmailAnalysis | null>;
-  /** Demo mode only; live analyses are written by the server (routes/inbox.ts). */
-  saveAnalysis(analysis: EmailAnalysis): Promise<void>;
+  /** Every conversation linked to a project (all staff can read these), newest first. */
+  projectEmails(projectId: string): Promise<InboxResponse>;
+  /** Give a conversation to a staff member (they're notified), or take it back with null. */
+  assignThread(threadId: string, memberId: string | null): Promise<ThreadResponse>;
+  /** Put a tag on a conversation or take it off. */
+  tagThread(threadId: string, tagId: string, on: boolean): Promise<ThreadResponse>;
+  /** A new company-wide tag, or the existing one with that name (already validated). */
+  createTag(name: string, color: TagColor): Promise<EmailTag>;
+  /** Only whoever made the tag, or an Admin. */
+  deleteTag(tagId: string): Promise<void>;
   /** Demo mode only; live actions go through Gmail (routes/inbox.ts). */
   threadAction(threadId: string, action: ThreadAction): Promise<ThreadResponse>;
   /** The connected mailboxes, with what this member may do with each. */

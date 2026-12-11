@@ -19,9 +19,11 @@ import {
   Pill,
   Stat,
 } from '@/components/ui';
+import type { CRMController } from '@/lib/useCRM';
+import { ProjectEmails } from './ProjectEmails';
 import styles from '@/styles/CRM.module.css';
 
-/** One project: task list, budget vs payments received, and key dates (Figma W28). */
+/** One project: task list, budget vs payments received, key dates (Figma W28) and its emails. */
 export function ProjectDetailPage({
   state,
   actor,
@@ -29,6 +31,7 @@ export function ProjectDetailPage({
   onBack,
   onTask,
   onAssign,
+  inbox,
 }: {
   state: CRMState;
   actor: Member;
@@ -36,6 +39,7 @@ export function ProjectDetailPage({
   onBack: () => void;
   onTask: (id: string) => void;
   onAssign: () => void;
+  inbox: CRMController['inbox'];
 }) {
   const tasks = state.tasks.filter(t => t.projectId === project.id);
   const openTaskCount = tasks.filter(t => t.status !== 'completed').length;
@@ -127,6 +131,8 @@ export function ProjectDetailPage({
           <p className={styles.preWrap}>{project.description}</p>
         </Card>
       )}
+
+      <ProjectEmails state={state} actor={actor} project={project} inbox={inbox} />
     </>
   );
 }

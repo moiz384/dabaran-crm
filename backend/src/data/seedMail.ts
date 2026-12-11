@@ -2,7 +2,7 @@
  * Illustrative email for DEMO_MODE's shared inbox (Figma W24–W26).
  * People, companies and addresses are fictional; times are relative to when the demo starts.
  */
-import type { EmailAddress, EmailAnalysis, EmailMessage, Mailbox } from '@dabaran/shared';
+import type { EmailAddress, EmailMessage, EmailTag, Mailbox } from '@dabaran/shared';
 
 /** A mailbox plus who may use it (live mode keeps this in mailbox_permissions). */
 export interface DemoMailbox extends Omit<Mailbox, 'canRead' | 'canSend'> {
@@ -20,16 +20,40 @@ export interface DemoThread {
   unread: boolean;
   /** Gmail labels on the mailboxes' copies (decide the folders). */
   labels: string[];
+  assignedTo: string | null;
+  assignedBy: string | null;
+  assignedAt: string | null;
+  tagIds: string[];
 }
+
+/** Threads in the seed list: assignment and tags are optional there. */
+type SeedThread = Omit<DemoThread, 'assignedTo' | 'assignedBy' | 'assignedAt' | 'tagIds'> &
+  Partial<DemoThread>;
+const thread = (t: SeedThread): DemoThread => ({
+  assignedTo: null,
+  assignedBy: null,
+  assignedAt: null,
+  tagIds: [],
+  ...t,
+});
 
 export interface DemoMail {
   mailboxes: DemoMailbox[];
   threads: DemoThread[];
   /** Every message of every thread. */
   messages: EmailMessage[];
-  /** AI analyses by thread id (demo mode keeps them in memory). */
-  analyses: Record<string, EmailAnalysis>;
+  /** Company-wide conversation tags (live: email_tags). */
+  tags: EmailTag[];
 }
+
+/** The starting set of tags (same as 0012_email_triage.sql). */
+export const STARTING_TAGS: EmailTag[] = [
+  { id: 'tag-urgent', name: 'Urgent', color: 'red', createdBy: null },
+  { id: 'tag-reply', name: 'Needs reply', color: 'blue', createdBy: null },
+  { id: 'tag-waiting', name: 'Waiting on client', color: 'amber', createdBy: null },
+  { id: 'tag-follow', name: 'Follow up', color: 'violet', createdBy: null },
+  { id: 'tag-invoice', name: 'Invoice', color: 'green', createdBy: null },
+];
 
 const MANAGERS = ['senior-1', 'senior-2', 'pm-1', 'pm-2', 'pm-3', 'pm-4'];
 const PRODUCTION = ['prod-1', 'prod-2'];
@@ -83,7 +107,7 @@ export function seedMail(now = Date.now()): DemoMail {
   const bilal = addr('Bilal Qureshi', 'bilal@kinetic-flow.example');
 
   return {
-    analyses: {},
+    tags: STARTING_TAGS.map(t => ({ ...t })),
     mailboxes: [
       {
         id: 'mb-projects',
@@ -135,7 +159,7 @@ export function seedMail(now = Date.now()): DemoMail {
       },
     ],
     threads: [
-      {
+      thread({
         id: 'thread-1',
         projectId: 'project-1',
         clientId: 'client-1',
@@ -143,8 +167,12 @@ export function seedMail(now = Date.now()): DemoMail {
         mailboxIds: ['mb-projects'],
         unread: true,
         labels: ['INBOX', 'SENT'],
-      },
-      {
+        assignedTo: 'pm-1',
+        assignedBy: 'senior-1',
+        assignedAt: ago(2),
+        tagIds: ['tag-reply'],
+      }),
+      thread({
         id: 'thread-2',
         projectId: 'project-2',
         clientId: 'client-2',
@@ -152,8 +180,9 @@ export function seedMail(now = Date.now()): DemoMail {
         mailboxIds: ['mb-projects', 'mb-nadia'],
         unread: false,
         labels: ['INBOX', 'STARRED'],
-      },
-      {
+        tagIds: ['tag-waiting'],
+      }),
+      thread({
         id: 'thread-3',
         projectId: 'project-3',
         clientId: 'client-3',
@@ -161,8 +190,8 @@ export function seedMail(now = Date.now()): DemoMail {
         mailboxIds: ['mb-projects'],
         unread: false,
         labels: ['INBOX'],
-      },
-      {
+      }),
+      thread({
         id: 'thread-4',
         projectId: null,
         clientId: null,
@@ -170,8 +199,8 @@ export function seedMail(now = Date.now()): DemoMail {
         mailboxIds: ['mb-projects'],
         unread: true,
         labels: ['INBOX'],
-      },
-      {
+      }),
+      thread({
         id: 'thread-5',
         projectId: null,
         clientId: null,
@@ -179,8 +208,8 @@ export function seedMail(now = Date.now()): DemoMail {
         mailboxIds: ['mb-nadia'],
         unread: false,
         labels: ['INBOX'],
-      },
-      {
+      }),
+      thread({
         id: 'thread-6',
         projectId: 'project-4',
         clientId: 'client-4',
@@ -188,8 +217,8 @@ export function seedMail(now = Date.now()): DemoMail {
         mailboxIds: ['mb-projects'],
         unread: false,
         labels: ['INBOX', 'SENT'],
-      },
-      {
+      }),
+      thread({
         id: 'thread-7',
         projectId: null,
         clientId: null,
@@ -197,8 +226,8 @@ export function seedMail(now = Date.now()): DemoMail {
         mailboxIds: ['mb-ops'],
         unread: true,
         labels: ['INBOX'],
-      },
-      {
+      }),
+      thread({
         id: 'thread-8',
         projectId: null,
         clientId: null,
@@ -206,8 +235,8 @@ export function seedMail(now = Date.now()): DemoMail {
         mailboxIds: ['mb-projects'],
         unread: false,
         labels: ['SPAM'],
-      },
-      {
+      }),
+      thread({
         id: 'thread-9',
         projectId: null,
         clientId: null,
@@ -215,8 +244,8 @@ export function seedMail(now = Date.now()): DemoMail {
         mailboxIds: ['mb-projects'],
         unread: false,
         labels: ['TRASH'],
-      },
-      {
+      }),
+      thread({
         id: 'thread-10',
         projectId: 'project-5',
         clientId: 'client-5',
@@ -224,7 +253,7 @@ export function seedMail(now = Date.now()): DemoMail {
         mailboxIds: ['mb-projects'],
         unread: false,
         labels: ['SENT'],
-      },
+      }),
     ],
     messages: [
       // ── Paramount · PPC: our update, then the client's question ──

@@ -15,6 +15,8 @@ export function useAppNavigation() {
   const [projectId, setProjectId] = useState<string | null>(null);
   const [taskId, setTaskId] = useState<string | null>(null);
   const [clientId, setClientId] = useState<string | null>(null);
+  /** Inbox: a conversation to open (from a notification); `at` tells repeat clicks apart. */
+  const [mailThread, setMailThread] = useState<{ id: string; at: number } | null>(null);
 
   // PM chosen on the dashboard roster (Senior PM / Admin view).
   const [selectedPM, setSelectedPM] = useState<string | null>(null);
@@ -34,6 +36,7 @@ export function useAppNavigation() {
     setProjectId(null);
     setTaskId(null);
     setClientId(null);
+    setMailThread(null);
     setBellOpen(false);
     setAccountOpen(false);
     setSearchQuery('');
@@ -86,6 +89,10 @@ export function useAppNavigation() {
       case 'payment_received':
         setPage('integrations');
         break;
+      case 'email_assigned':
+        setPage('inbox');
+        setMailThread({ id: notice.targetId, at: Date.now() });
+        break;
     }
   }
 
@@ -118,6 +125,7 @@ export function useAppNavigation() {
     projectId,
     taskId,
     clientId,
+    mailThread,
     selectedPM,
     bellOpen,
     accountOpen,

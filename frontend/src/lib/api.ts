@@ -6,7 +6,6 @@
  */
 import {
   DEMO_USER_HEADER,
-  type AnalysisResponse,
   type AssignPMResponse,
   type AuditResponse,
   type AvatarResponse,
@@ -14,6 +13,7 @@ import {
   type ComposeInput,
   type CreateClientResponse,
   type CreateProjectResponse,
+  type CreateTagResponse,
   type CreateTaskResponse,
   type DirectorySyncResponse,
   type ErrorResponse,
@@ -27,6 +27,7 @@ import {
   type ProjectInput,
   type ReplyInput,
   type TaskActivityRequest,
+  type TagColor,
   type TaskInput,
   type ThreadAction,
   type ThreadResponse,
@@ -173,23 +174,27 @@ export function createApiClient(getDemoPersona: () => string) {
 
     composeEmail: (input: ComposeInput) => request<ThreadResponse>('POST', '/inbox/compose', input),
 
-    /** The saved AI analysis of a conversation, if any (free). */
-    getAnalysis: (threadId: string) =>
-      request<AnalysisResponse>('GET', `/inbox/threads/${encodeURIComponent(threadId)}/analysis`),
+    /** Every conversation linked to a project. */
+    getProjectEmails: (projectId: string) =>
+      request<InboxResponse>('GET', `/projects/${encodeURIComponent(projectId)}/emails`),
 
-    /**
-     * Claude analyses the conversation (can take up to a minute). The server answers at once and
-     * keeps the line open, so errors arrive in the body as { error, status }.
-     */
-    analyse: async (threadId: string, refresh: boolean): Promise<AnalysisResponse> => {
-      const body = await request<AnalysisResponse | (ErrorResponse & { status?: number })>(
-        'POST',
-        `/inbox/threads/${encodeURIComponent(threadId)}/analysis`,
-        { refresh },
-      );
-      if ('error' in body) throw new ApiError(body.status ?? 500, body.error);
-      return body;
-    },
+    /** null takes it back. */
+    assignThread: (threadId: string, memberId: string | null) =>
+      request<ThreadResponse>('POST', `/inbox/threads/${encodeURIComponent(threadId)}/assign`, {
+        memberId,
+      }),
+
+    tagThread: (threadId: string, tagId: string, on: boolean) =>
+      request<ThreadResponse>('POST', `/inbox/threads/${encodeURIComponent(threadId)}/tags`, {
+        tagId,
+        on,
+      }),
+
+    createTag: (name: string, color: TagColor) =>
+      request<CreateTagResponse>('POST', '/inbox/tags', { name, color }),
+
+    deleteTag: (tagId: string) =>
+      request<OkResponse>('DELETE', `/inbox/tags/${encodeURIComponent(tagId)}`),
 
     /** An attachment's file (fetched from Gmail by the API). */
     downloadAttachment: async (attachmentId: string): Promise<Blob> => {

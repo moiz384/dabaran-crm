@@ -29,8 +29,11 @@
  * | POST   | /api/inbox/threads/:threadId/read      | –                    | OkResponse             |
  * | POST   | /api/inbox/threads/:threadId/link      | LinkThreadRequest    | ThreadResponse         |
  * | POST   | /api/inbox/threads/:threadId/action    | ThreadActionRequest  | ThreadResponse         |
- * | GET    | /api/inbox/threads/:threadId/analysis  | –                    | AnalysisResponse       |
- * | POST   | /api/inbox/threads/:threadId/analysis  | AnalyseRequest       | AnalysisResponse       |
+ * | POST   | /api/inbox/threads/:threadId/assign    | AssignThreadRequest  | ThreadResponse         |
+ * | POST   | /api/inbox/threads/:threadId/tags      | ThreadTagRequest     | ThreadResponse         |
+ * | POST   | /api/inbox/tags                        | CreateTagRequest     | CreateTagResponse      |
+ * | DELETE | /api/inbox/tags/:tagId                 | –                    | OkResponse             |
+ * | GET    | /api/projects/:projectId/emails        | –                    | InboxResponse          |
  * | POST   | /api/inbox/threads/:threadId/reply     | ReplyInput           | ThreadResponse         |
  * | POST   | /api/inbox/compose                     | ComposeInput         | ThreadResponse         |
  * | PUT    | /api/me/avatar                         | image bytes (*)      | AvatarResponse         |
@@ -56,7 +59,14 @@ import type {
   Task,
   TaskStatus,
 } from './domain';
-import type { EmailMessage, Mailbox, ThreadAction, ThreadSummary } from './mail';
+import type {
+  EmailMessage,
+  EmailTag,
+  Mailbox,
+  TagColor,
+  ThreadAction,
+  ThreadSummary,
+} from './mail';
 
 export const DEMO_USER_HEADER = 'X-Demo-User';
 
@@ -163,6 +173,8 @@ export interface InboxResponse {
   threads: ThreadSummary[];
   /** False until the Gmail connection is set up: reading works, sending is switched off. */
   sendingEnabled: boolean;
+  /** Every tag, A–Z (shared by the whole company). */
+  tags: EmailTag[];
 }
 
 /** One conversation with every message, oldest first. */
@@ -178,6 +190,27 @@ export interface ThreadActionRequest {
 /** null unlinks the conversation. */
 export interface LinkThreadRequest {
   projectId: string | null;
+}
+
+/** null takes the conversation back from whoever has it. */
+export interface AssignThreadRequest {
+  memberId: string | null;
+}
+
+/** Put a tag on a conversation (on: true) or take it off. */
+export interface ThreadTagRequest {
+  tagId: string;
+  on: boolean;
+}
+
+export interface CreateTagRequest {
+  name: string;
+  color: TagColor;
+}
+
+/** The new tag, or the existing one with the same name. */
+export interface CreateTagResponse {
+  tag: EmailTag;
 }
 
 export interface UpdateMemberResponse {

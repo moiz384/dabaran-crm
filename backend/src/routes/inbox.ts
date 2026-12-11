@@ -5,11 +5,11 @@ import {
   THREAD_ACTIONS,
   replyRecipients,
   replySubject,
+  validateTagInput,
   validateOutgoingAttachments,
   validateOutgoingEmail,
-  type AnalysisResponse,
   type ComposeInput,
-  type EmailAnalysis,
+  type CreateTagResponse,
   type EmailAddress,
   type InboxResponse,
   type OkResponse,
@@ -30,11 +30,7 @@ import {
 import { HttpError } from '../http/errors';
 import type { AppConfig } from '../config';
 import type { GoogleAuth } from '../google/auth';
-import { analyseWithClaude } from '../ai/emailAnalysis';
-import { analyseWithRules, clientDomain } from '../ai/emailRules';
-import { serviceDb } from '../google/directorySync';
 import { applyThreadAction } from '../google/mailActions';
-import { sendSlowJson } from '../http/slowJson';
 import { fetchAttachment, replyContext, sendThroughGmail } from '../google/mailSend';
 import { loadBodies } from '../google/mailSync';
 import { sanitizeComposedHtml } from '../mail/sanitize';
@@ -50,6 +46,50 @@ export function inboxRoutes(config: AppConfig, auth: GoogleAuth | null) {
     // Live sending needs the Google connection and the server's database key.
     if (!config.demoMode) body.sendingEnabled = Boolean(mailContext(config, auth, req, 0));
     res.json(body);
+  });
+
+  /** GET /api/projects/:projectId/emails — every conversation linked to the project. */
+  inboxRoutes.get('/projects/:projectId/emails', async (req, res) => {
+    const body: InboxResponse = await repo(res).projectEmails(req.params.projectId);
+    if (!config.demoMode) body.sendingEnabled = Boolean(mailContext(config, auth, req, 0));
+    res.json(body);
+  });
+
+  /** POST /api/inbox/tags — a new company-wide tag { name, color }. */
+  inboxRoutes.post('/inbox/tags', async (req, res) => {
+    const body = asBody(req.body);
+    const { name, color } = validateTagInput(
+      requiredString(body, 'name'),
+      requiredString(body, 'color'),
+    );
+    const response: CreateTagResponse = { tag: await repo(res).createTag(name, color) };
+    res.status(201).json(response);
+  });
+
+  /** DELETE /api/inbox/tags/:tagId — whoever made it, or an Admin. */
+  inboxRoutes.delete('/inbox/tags/:tagId', async (req, res) => {
+    await repo(res).deleteTag(req.params.tagId);
+    const body: OkResponse = { ok: true };
+    res.json(body);
+  });
+
+  /** POST /api/inbox/threads/:threadId/assign — { memberId }, or { memberId: null } to take it back. */
+  inboxRoutes.post('/inbox/threads/:threadId/assign', async (req, res) => {
+    const body = asBody(req.body);
+    if (!('memberId' in body)) throw new HttpError(400, '"memberId" is required (null unassigns)');
+    const memberId = optionalString(body, 'memberId') ?? null;
+    const response: ThreadResponse = await repo(res).assignThread(req.params.threadId, memberId);
+    res.json(response);
+  });
+
+  /** POST /api/inbox/threads/:threadId/tags — { tagId, on }. */
+  inboxRoutes.post('/inbox/threads/:threadId/tags', async (req, res) => {
+    const body = asBody(req.body);
+    const tagId = requiredString(body, 'tagId');
+    const on = optionalBoolean(body, 'on');
+    if (on === undefined) throw new HttpError(400, '"on" is required (true adds, false removes)');
+    const response: ThreadResponse = await repo(res).tagThread(req.params.threadId, tagId, on);
+    res.json(response);
   });
 
   /** GET /api/inbox/attachments/:attachmentId — the file, fetched from Gmail. */
@@ -120,84 +160,6 @@ export function inboxRoutes(config: AppConfig, auth: GoogleAuth | null) {
     });
     const response: ThreadResponse = await repository.loadThread(req.params.threadId);
     res.json(response);
-  });
-
-  /** GET /api/inbox/threads/:threadId/analysis — the saved AI analysis, if any (free). */
-  inboxRoutes.get('/inbox/threads/:threadId/analysis', async (req, res) => {
-    const repository = repo(res);
-    const open = await repository.loadThread(req.params.threadId);
-    const analysis = await repository.latestAnalysis(req.params.threadId);
-    const body: AnalysisResponse = {
-      analysis,
-      outdated: Boolean(analysis && analysis.messageCount < open.thread.messageCount),
-    };
-    res.json(body);
-  });
-
-  /**
-   * POST /api/inbox/threads/:threadId/analysis — reads the conversation and suggests the client,
-   * project, budget, dates and tasks: with the free built-in rules, or with Claude when
-   * ANTHROPIC_API_KEY is set. Reuses the saved analysis unless there's newer mail or
-   * { refresh: true }.
-   */
-  inboxRoutes.post('/inbox/threads/:threadId/analysis', async (req, res) => {
-    const id = req.params.threadId;
-    const refresh = optionalBoolean(asBody(req.body ?? {}), 'refresh') ?? false;
-    const repository = repo(res);
-    // Reading it as the signed-in person proves they may see it.
-    let open = await repository.loadThread(id);
-    const saved = await repository.latestAnalysis(id);
-    if (!refresh && saved && saved.messageCount >= open.thread.messageCount) {
-      const body: AnalysisResponse = { analysis: saved, outdated: false };
-      res.json(body);
-      return;
-    }
-    await sendSlowJson(res, async () => {
-      // Claude needs the full emails, and bodies are only fetched from Gmail on first open.
-      const ctx = mailContext(config, auth, req, BUDGET.bodies);
-      if (ctx && (await loadBodies(ctx, id))) open = await repository.loadThread(id);
-      const state = await repository.loadWorkspace();
-
-      let analysis: EmailAnalysis;
-      let tokens = { input: 0, output: 0 };
-      if (config.anthropicApiKey) {
-        const result = await analyseWithClaude(config.anthropicApiKey, {
-          thread: open.thread,
-          messages: open.messages,
-          state,
-        });
-        analysis = result.analysis;
-        tokens = { input: result.inputTokens, output: result.outputTokens };
-      } else {
-        // Free built-in rules (the default): learn from conversations linked from the same domain.
-        const internalDomains = (await repository.myMailboxes()).map(m => emailDomain(m.address));
-        const domain = clientDomain(open.messages, internalDomains);
-        analysis = analyseWithRules({
-          thread: open.thread,
-          messages: open.messages,
-          state,
-          hints: domain ? await repository.domainHints(domain) : [],
-          internalDomains,
-        });
-      }
-
-      if (config.demoMode) {
-        await repository.saveAnalysis(analysis);
-      } else if (config.supabaseServiceRoleKey) {
-        const { error } = await serviceDb(config).from('email_analyses').insert({
-          thread_id: id,
-          message_count: analysis.messageCount,
-          result: analysis,
-          model: analysis.model,
-          input_tokens: tokens.input,
-          output_tokens: tokens.output,
-          created_by: repository.actorId,
-        });
-        if (error) console.error('Saving the email analysis failed', error.message);
-      }
-      const body: AnalysisResponse = { analysis, outdated: false };
-      return body;
-    });
   });
 
   /** POST /api/inbox/threads/:threadId/link — { projectId } links; { projectId: null } unlinks. */

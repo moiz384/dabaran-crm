@@ -16,6 +16,7 @@ import {
   type ReplyInput,
   type TaskInput,
   type TaskStatus,
+  type TagColor,
   type ThreadAction,
   THREAD_ACTION_DONE,
 } from '@dabaran/shared';
@@ -240,9 +241,20 @@ export function useCRM() {
           () => api.linkThread(threadId, projectId),
           projectId ? `Conversation linked to ${label}` : 'Conversation unlinked',
         ),
-      /** The saved analysis (quiet: a missing one isn't an error). */
-      analysis: (threadId: string) => api.getAnalysis(threadId).catch(() => null),
-      analyse: (threadId: string, refresh = false) => act(() => api.analyse(threadId, refresh)),
+      /** A project's conversations (project page). */
+      projectEmails: (projectId: string) => act(() => api.getProjectEmails(projectId)),
+      /** Give it to someone (they're notified), or take it back with null. */
+      assign: (threadId: string, memberId: string | null, name: string) =>
+        act(
+          () => api.assignThread(threadId, memberId),
+          memberId ? `Assigned to ${name}` : 'Assignment removed',
+        ),
+      tag: (threadId: string, tagId: string, on: boolean) =>
+        act(() => api.tagThread(threadId, tagId, on)),
+      createTag: (name: string, color: TagColor) =>
+        act(async () => (await api.createTag(name, color)).tag, `Tag "${name}" created`),
+      deleteTag: (tagId: string, name: string) =>
+        act(() => api.deleteTag(tagId), `Tag "${name}" deleted`),
       action: (threadId: string, action: ThreadAction) =>
         act(() => api.threadAction(threadId, action), THREAD_ACTION_DONE[action]),
       reply: (threadId: string, input: ReplyInput, fromAddress: string) =>

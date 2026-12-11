@@ -19,8 +19,6 @@ export interface AppConfig {
   googleDirectoryAdmins: string[];
   /** SECRET. Vercel sends it with scheduled (cron) requests. */
   cronSecret: string;
-  /** SECRET. Lets the server ask Claude to analyse client emails; empty = analysis off. */
-  anthropicApiKey: string;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -41,6 +39,5 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       .map(s => s.trim().toLowerCase())
       .filter(Boolean),
     cronSecret: env.CRON_SECRET || '',
-    anthropicApiKey: env.ANTHROPIC_API_KEY || '',
   };
 }

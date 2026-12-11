@@ -44,7 +44,8 @@ import {
   type TaskInput,
   type TaskStatus,
   type ThreadAction,
-  type EmailAnalysis,
+  type EmailTag,
+  type TagColor,
   type ThreadResponse,
   type ThreadSummary,
 } from '@dabaran/shared';
@@ -220,9 +221,85 @@ export class DemoRepository implements CRMRepository {
     const { mailboxes, readable } = this.mailAccess();
     const threads = this.store.mail.threads
       .map(t => this.summarize(t, readable))
-      .filter(t => canReadThread(t, readable))
+      .filter(t => canReadThread(t, readable, this.actorId))
       .sort((a, b) => b.lastMessageAt.localeCompare(a.lastMessageAt));
-    return { mailboxes, threads, sendingEnabled: true };
+    return { mailboxes, threads, sendingEnabled: true, tags: this.tags() };
+  }
+
+  async projectEmails(projectId: string): Promise<InboxResponse> {
+    const { mailboxes, readable } = this.mailAccess();
+    const threads = this.store.mail.threads
+      .filter(t => t.projectId === projectId)
+      .map(t => this.summarize(t, readable))
+      .sort((a, b) => b.lastMessageAt.localeCompare(a.lastMessageAt));
+    return { mailboxes, threads, sendingEnabled: true, tags: this.tags() };
+  }
+
+  async assignThread(threadId: string, memberId: string | null): Promise<ThreadResponse> {
+    const thread = this.readableThread(threadId);
+    if (memberId === null) {
+      Object.assign(thread, { assignedTo: null, assignedBy: null, assignedAt: null });
+      return this.threadResponse(thread);
+    }
+    if (!this.store.state.members.some(m => m.id === memberId)) {
+      throw new Error('Staff member not found');
+    }
+    if (thread.assignedTo === memberId) return this.threadResponse(thread);
+    Object.assign(thread, {
+      assignedTo: memberId,
+      assignedBy: this.actorId,
+      assignedAt: new Date().toISOString(),
+    });
+    if (memberId !== this.actorId) {
+      const subject = this.messagesOf(thread.id)[0]?.subject || '(no subject)';
+      this.store.state.notices.unshift({
+        id: `notice-${Date.now()}-${this.store.state.notices.length + 1}`,
+        recipientId: memberId,
+        type: 'email_assigned',
+        title: 'Email assigned to you',
+        message: `${this.name(this.actorId) ?? 'A colleague'} assigned you "${subject}".`,
+        targetId: thread.id,
+        createdAt: new Date().toISOString(),
+        readAt: null,
+        resolvedAt: null,
+      });
+    }
+    return this.threadResponse(thread);
+  }
+
+  async tagThread(threadId: string, tagId: string, on: boolean): Promise<ThreadResponse> {
+    const thread = this.readableThread(threadId);
+    if (!on) {
+      thread.tagIds = thread.tagIds.filter(id => id !== tagId);
+    } else {
+      if (!this.store.mail.tags.some(t => t.id === tagId)) throw new Error('Tag not found');
+      if (!thread.tagIds.includes(tagId)) thread.tagIds.push(tagId);
+    }
+    return this.threadResponse(thread);
+  }
+
+  async createTag(name: string, color: TagColor): Promise<EmailTag> {
+    const existing = this.store.mail.tags.find(t => t.name.toLowerCase() === name.toLowerCase());
+    if (existing) return { ...existing };
+    const tag: EmailTag = { id: `tag-${Date.now()}`, name, color, createdBy: this.actorId };
+    this.store.mail.tags.push(tag);
+    return { ...tag };
+  }
+
+  async deleteTag(tagId: string): Promise<void> {
+    const tag = this.store.mail.tags.find(t => t.id === tagId);
+    const { actor } = this.mailAccess();
+    if (!tag || (tag.createdBy !== this.actorId && !canManageStaff(actor.role))) {
+      throw new Error('Only the person who made this tag, or an Admin, can delete it');
+    }
+    this.store.mail.tags = this.store.mail.tags.filter(t => t.id !== tagId);
+    for (const t of this.store.mail.threads) t.tagIds = t.tagIds.filter(id => id !== tagId);
+  }
+
+  private tags(): EmailTag[] {
+    return [...this.store.mail.tags]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map(t => ({ ...t }));
   }
 
   async loadThread(threadId: string): Promise<ThreadResponse> {
@@ -258,27 +335,6 @@ export class DemoRepository implements CRMRepository {
     if (!thread.labels.includes('SENT')) thread.labels.push('SENT');
     if (!thread.mailboxIds.includes(mailbox.id)) thread.mailboxIds.push(mailbox.id);
     return this.threadResponse(thread);
-  }
-
-  async domainHints(domain: string) {
-    const { readable } = this.mailAccess();
-    const threadIds = new Set(
-      this.store.mail.messages
-        .filter(m => m.from.email.toLowerCase().endsWith(`@${domain}`))
-        .map(m => m.threadId),
-    );
-    return this.store.mail.threads
-      .filter(t => threadIds.has(t.id) && t.clientId && canReadThread(t, readable))
-      .map(t => ({ clientId: t.clientId!, projectId: t.projectId }));
-  }
-
-  async latestAnalysis(threadId: string) {
-    this.readableThread(threadId);
-    return this.store.mail.analyses[threadId] ?? null;
-  }
-
-  async saveAnalysis(analysis: EmailAnalysis) {
-    this.store.mail.analyses[analysis.threadId] = analysis;
   }
 
   /** Same label changes as Gmail, on the demo conversation (only if it's in your mailbox). */
@@ -323,6 +379,10 @@ export class DemoRepository implements CRMRepository {
       mailboxIds: [mailbox.id],
       unread: false,
       labels: ['SENT'],
+      assignedTo: null,
+      assignedBy: null,
+      assignedAt: null,
+      tagIds: [],
     };
     const asAddress = (email: string): EmailAddress => ({ name: '', email: email.trim() });
     // Validate before the thread exists, so a rejected email leaves nothing behind.
@@ -349,7 +409,7 @@ export class DemoRepository implements CRMRepository {
     for (const m of this.store.mail.messages) {
       const a = m.attachments.find(x => x.id === attachmentId);
       const thread = this.store.mail.threads.find(t => t.id === m.threadId);
-      if (a && thread && canReadThread(thread, readable)) {
+      if (a && thread && canReadThread(thread, readable, this.actorId)) {
         return {
           filename: a.filename,
           mimeType: a.mimeType,
@@ -382,7 +442,7 @@ export class DemoRepository implements CRMRepository {
   private readableThread(threadId: string): DemoThread {
     const { readable } = this.mailAccess();
     const thread = this.store.mail.threads.find(t => t.id === threadId);
-    if (!thread || !canReadThread(thread, readable)) {
+    if (!thread || !canReadThread(thread, readable, this.actorId)) {
       throw new HttpError(404, 'Conversation not found');
     }
     return thread;
@@ -473,6 +533,10 @@ export class DemoRepository implements CRMRepository {
       // Folders come from your own copies only.
       labels: thread.mailboxIds.some(id => mine.has(id)) ? [...thread.labels] : [],
       mine: thread.mailboxIds.some(id => mine.has(id)),
+      assignedTo: thread.assignedTo,
+      assignedBy: thread.assignedBy,
+      assignedAt: thread.assignedAt,
+      tagIds: [...thread.tagIds],
     };
   }
 

@@ -1,4 +1,4 @@
-import type { CRMState, ThreadSummary } from '@dabaran/shared';
+import { addressLabel, type CRMState, type ThreadSummary } from '@dabaran/shared';
 import { findClient, findProject, projectTitle } from '@/lib/selectors';
 
 const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
@@ -32,7 +32,7 @@ export function fileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-/** "Paramount Limo · PPC Campaign", the client alone, or "Unassigned". */
+/** "Paramount Limo · PPC Campaign", the client alone, or "No project". */
 export function threadLabel(
   state: CRMState,
   thread: Pick<ThreadSummary, 'projectId' | 'clientId'>,
@@ -40,5 +40,20 @@ export function threadLabel(
   const project = thread.projectId ? findProject(state, thread.projectId) : undefined;
   if (project) return projectTitle(state, project);
   const client = thread.clientId ? findClient(state, thread.clientId) : undefined;
-  return client ? client.brandName || client.legalName : 'Unassigned';
+  return client ? client.brandName || client.legalName : 'No project';
+}
+
+/**
+ * The other party, like Gmail: when we sent the latest message, who it went to.
+ * `ours` = the company's mailbox addresses, lower case.
+ */
+export function whoLabel(
+  t: Pick<ThreadSummary, 'from' | 'participants'>,
+  ours: ReadonlySet<string>,
+): string {
+  if (!ours.has(t.from.email.toLowerCase())) return addressLabel(t.from);
+  const others = t.participants.filter(p => !ours.has(p.email.toLowerCase()));
+  return others.length
+    ? `To ${others.slice(0, 2).map(addressLabel).join(', ')}`
+    : addressLabel(t.from);
 }

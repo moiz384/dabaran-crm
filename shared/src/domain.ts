@@ -19,7 +19,9 @@ export type NoticeType =
   | 'task_assigned'
   | 'payment_received'
   | 'task_updated'
-  | 'message_received';
+  | 'message_received'
+  /** Someone gave you an email conversation (target: the conversation). */
+  | 'email_assigned';
 
 export interface Member {
   id: string;

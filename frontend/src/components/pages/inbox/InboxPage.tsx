@@ -1,31 +1,28 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FolderKanban,
+  FolderX,
   Inbox,
   Mail,
   Mails,
   MessageSquare,
-  Paperclip,
   PenSquare,
   Search,
   Send,
   ShieldAlert,
   Star,
   Trash2,
+  UserCheck,
 } from 'lucide-react';
 import {
-  addressLabel,
   inFolder,
   isBinned,
   MAIL_FOLDERS,
-  type MailFolder,
   type ComposeInput,
   type CRMState,
-  type EmailAttachment,
-  type InboxResponse,
-  type ReplyInput,
+  type MailFolder,
+  type Member,
   type ThreadAction,
-  type ThreadResponse,
   type ThreadSummary,
 } from '@dabaran/shared';
 import { DEMO_MODE } from '@/lib/config';
@@ -34,21 +31,25 @@ import { projectTitle } from '@/lib/selectors';
 import { Card, PageHeading } from '@/components/ui';
 import { ComposeModal } from './ComposeModal';
 import { LinkThreadModal } from './LinkThreadModal';
-import { listTime, threadLabel } from './inboxFormat';
-import type { CrmActions } from './AnalysisPanel';
+import { threadLabel, whoLabel } from './inboxFormat';
+import { ThreadRow } from './ThreadRow';
 import { ThreadView } from './ThreadView';
+import { TagDot } from './TriageBar';
+import { useConversation, useMailList } from './useConversation';
 import styles from '@/styles/CRM.module.css';
 
 type InboxActions = CRMController['inbox'];
 
 /**
- * The selected folder: a mail folder (inbox, sent, spam…), conversations not linked to a
- * project yet, or one project ("project:<id>").
+ * The selected folder: a mail folder (inbox, sent, spam…), conversations assigned to you,
+ * conversations not linked to a project yet, one project ("project:<id>") or one tag
+ * ("tag:<id>").
  */
-type Folder = MailFolder | 'unassigned' | `project:${string}`;
-const UNASSIGNED = 'unassigned';
+type Folder = MailFolder | 'assigned' | 'unlinked' | `project:${string}` | `tag:${string}`;
 const projectFolder = (id: string): Folder => `project:${id}`;
+const tagFolder = (id: string): Folder => `tag:${id}`;
 const folderProjectId = (f: Folder) => (f.startsWith('project:') ? f.slice(8) : null);
+const folderTagId = (f: Folder) => (f.startsWith('tag:') ? f.slice(4) : null);
 
 const FOLDER_ICON: Record<MailFolder, typeof Inbox> = {
   inbox: Inbox,
@@ -62,77 +63,54 @@ const FOLDER_ICON: Record<MailFolder, typeof Inbox> = {
 /** Wide enough to show the list and a conversation side by side. */
 const SIDE_BY_SIDE = '(min-width: 1201px)';
 
-const newestFirst = (a: ThreadSummary, b: ThreadSummary) =>
-  b.lastMessageAt.localeCompare(a.lastMessageAt);
+const isLinked = (t: ThreadSummary) => Boolean(t.projectId || t.clientId);
 
 /**
- * Shared inbox (Figma W24–W26): project folders, conversations, and the open conversation
- * with its reply box. Mail comes from the connected Google Workspace mailboxes.
+ * Shared inbox (Figma W24–W26): mail folders, "Assigned to me", project and tag folders, the
+ * conversations, and the open conversation with its reply box. Mail comes from the connected
+ * Google Workspace mailboxes.
  */
 export function InboxPage({
   state,
+  actor,
   inbox,
-  crm,
+  openThreadId,
 }: {
   state: CRMState;
+  actor: Member;
   inbox: InboxActions;
-  crm: CrmActions;
+  /** Open this conversation first (from an "Email assigned to you" notification). */
+  openThreadId?: string | null;
 }) {
-  const [data, setData] = useState<InboxResponse | null>(null);
-  const [folder, setFolder] = useState<Folder>('inbox');
+  const list = useMailList();
+  const { data, setData } = list;
+  const conv = useConversation(state, inbox, list);
+  const { open, selectedId, openThread } = conv;
+  const [folder, setFolder] = useState<Folder>(openThreadId ? 'assigned' : 'inbox');
   const [folderQuery, setFolderQuery] = useState('');
   const [query, setQuery] = useState('');
-  const [open, setOpen] = useState<ThreadResponse | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [linking, setLinking] = useState(false);
   const [composing, setComposing] = useState(false);
   const [checking, setChecking] = useState(false);
   /** Conversations imported so far during a first import, else null. */
   const [imported, setImported] = useState<number | null>(null);
-  // Ignore slow responses for a conversation the user has already clicked away from.
-  const latestRequest = useRef<string | null>(null);
 
   const threads = useMemo(() => data?.threads ?? [], [data]);
   const mailboxes = useMemo(() => data?.mailboxes ?? [], [data]);
-
-  /** Put a changed conversation back into the list, newest first. */
-  const mergeThread = useCallback((thread: ThreadSummary) => {
-    setData(
-      d =>
-        d && {
-          ...d,
-          threads: [thread, ...d.threads.filter(t => t.id !== thread.id)].sort(newestFirst),
-        },
-    );
-  }, []);
-
-  const openThread = useCallback(
-    async (id: string) => {
-      latestRequest.current = id;
-      setSelectedId(id);
-      const result = await inbox.loadThread(id);
-      if (latestRequest.current !== id) return;
-      if (!result) {
-        setSelectedId(null); // the error is in the banner
-        return;
-      }
-      setOpen(result);
-      if (result.thread.unread) {
-        void inbox.markRead(id);
-        mergeThread({ ...result.thread, unread: false });
-      }
-    },
-    [inbox, mergeThread],
-  );
+  const tags = useMemo(() => data?.tags ?? [], [data]);
 
   useEffect(() => {
     let live = true;
     void inbox.load().then(async result => {
       if (!live) return;
       setData(result);
-      // On wide screens, open the newest conversation straight away (Figma W24).
-      const first = result?.threads.find(t => inFolder(t, 'inbox'));
-      if (first && window.matchMedia(SIDE_BY_SIDE).matches) void openThread(first.id);
+      if (openThreadId) {
+        void openThread(openThreadId);
+      } else {
+        // On wide screens, open the newest conversation straight away (Figma W24).
+        const first = result?.threads.find(t => inFolder(t, 'inbox'));
+        if (first && window.matchMedia(SIDE_BY_SIDE).matches) void openThread(first.id);
+      }
       if (DEMO_MODE || !result) return;
       // Then bring in new mail from Gmail. The first time, this imports the person's own
       // mailbox in rounds while the Inbox stays open, refreshing the list after each round.
@@ -181,12 +159,16 @@ export function InboxPage({
     (t: ThreadSummary) => {
       const project = folderProjectId(folder);
       if (project) return t.projectId === project && !isBinned(t);
-      if (folder === UNASSIGNED) return !t.projectId && !t.clientId && inFolder(t, 'all');
+      const tag = folderTagId(folder);
+      if (tag) return t.tagIds.includes(tag) && !isBinned(t);
+      if (folder === 'assigned') return t.assignedTo === actor.id && !isBinned(t);
+      if (folder === 'unlinked') return !isLinked(t) && inFolder(t, 'all');
       return inFolder(t, folder as MailFolder);
     },
-    [folder],
+    [folder, actor.id],
   );
 
+  const ours = useMemo(() => new Set(mailboxes.map(m => m.address.toLowerCase())), [mailboxes]);
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return threads
@@ -205,45 +187,26 @@ export function InboxPage({
     f === 'spam'
       ? threads.filter(t => inFolder(t, 'spam')).length
       : threads.filter(t => t.unread && inFolder(t, f)).length;
-  const unassignedCount = threads.filter(
-    t => !t.projectId && !t.clientId && inFolder(t, 'all'),
-  ).length;
+  const countWhere = (test: (t: ThreadSummary) => boolean) =>
+    threads.filter(t => test(t) && !isBinned(t)).length;
   const folderTitle = folderProjectId(folder)
     ? (folders.find(f => projectFolder(f.id) === folder)?.name ?? 'Project')
-    : folder === UNASSIGNED
-      ? 'Unassigned'
-      : (MAIL_FOLDERS.find(f => f.id === folder)?.label ?? 'Conversations');
+    : folderTagId(folder)
+      ? (tags.find(t => tagFolder(t.id) === folder)?.name ?? 'Tag')
+      : folder === 'assigned'
+        ? 'Assigned to me'
+        : folder === 'unlinked'
+          ? 'No project'
+          : (MAIL_FOLDERS.find(f => f.id === folder)?.label ?? 'Conversations');
   const canCompose = Boolean(
     data?.sendingEnabled && mailboxes.some(m => m.canSend && m.status === 'connected'),
   );
   const connected = mailboxes.filter(m => m.status === 'connected');
-  const ours = useMemo(() => new Set(mailboxes.map(m => m.address.toLowerCase())), [mailboxes]);
-
-  /** The other party, like Gmail: when we sent the latest message, show who it went to. */
-  const whoLabel = (t: ThreadSummary) => {
-    if (!ours.has(t.from.email.toLowerCase())) return addressLabel(t.from);
-    const others = t.participants.filter(p => !ours.has(p.email.toLowerCase()));
-    return others.length
-      ? `To ${others.slice(0, 2).map(addressLabel).join(', ')}`
-      : addressLabel(t.from);
-  };
-
-  const reply = async (input: ReplyInput, fromAddress: string) => {
-    if (!open) return false;
-    const result = await inbox.reply(open.thread.id, input, fromAddress);
-    if (!result) return false;
-    setOpen(result);
-    mergeThread(result.thread);
-    return true;
-  };
 
   const compose = async (input: ComposeInput, fromAddress: string) => {
     const result = await inbox.compose(input, fromAddress);
     if (!result) return false;
-    mergeThread(result.thread);
-    latestRequest.current = result.thread.id;
-    setSelectedId(result.thread.id);
-    setOpen(result);
+    conv.select(result);
     return true;
   };
 
@@ -255,42 +218,8 @@ export function InboxPage({
     if (!open) return;
     const result = await inbox.action(open.thread.id, action);
     if (!result) return;
-    mergeThread(result.thread);
-    if (action === 'unread' || !inSelected(result.thread)) {
-      latestRequest.current = null;
-      setSelectedId(null);
-      setOpen(null);
-    } else {
-      setOpen(result);
-    }
-  };
-
-  /** Saves an attachment with its own file name. */
-  const download = async (attachment: EmailAttachment) => {
-    const blob = await inbox.attachment(attachment.id);
-    if (!blob) return;
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = attachment.filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10_000);
-  };
-
-  const link = async (projectId: string | null) => {
-    if (!open) return;
-    const project = projectId ? state.projects.find(p => p.id === projectId) : undefined;
-    const result = await inbox.link(
-      open.thread.id,
-      projectId,
-      project ? projectTitle(state, project) : 'the new project',
-    );
-    if (!result) return;
-    setOpen(result);
-    mergeThread(result.thread);
-    setLinking(false);
+    conv.show(result);
+    if (action === 'unread' || !inSelected(result.thread)) conv.close();
   };
 
   const folderButton = (
@@ -316,17 +245,37 @@ export function InboxPage({
     <>
       <PageHeading
         title="Shared inbox"
-        sub="Read and reply to Google Workspace email from the CRM, grouped by client and project."
+        sub="Read and reply to Google Workspace email, link it to projects, and assign and tag it for the team."
       />
       <div className={`${styles.inboxGrid} ${selectedId ? styles.inboxHasOpen : ''}`}>
         {/* ── Folders ── */}
         <Card className={styles.inboxFolders}>
           <nav className={styles.folderList} aria-label="Inbox folders">
             <h2 className={styles.folderSection}>Mail</h2>
-            {MAIL_FOLDERS.map(f => {
+            {MAIL_FOLDERS.flatMap(f => {
               const Icon = FOLDER_ICON[f.id];
-              return folderButton(f.id, f.label, mailCount(f.id), <Icon size={16} />);
+              const button = folderButton(f.id, f.label, mailCount(f.id), <Icon size={16} />);
+              return f.id === 'inbox'
+                ? [
+                    button,
+                    folderButton(
+                      'assigned',
+                      'Assigned to me',
+                      countWhere(t => t.assignedTo === actor.id),
+                      <UserCheck size={16} />,
+                    ),
+                  ]
+                : [button];
             })}
+            {tags.length > 0 && <h2 className={styles.folderSection}>Tags</h2>}
+            {tags.map(t =>
+              folderButton(
+                tagFolder(t.id),
+                t.name,
+                countWhere(x => x.tagIds.includes(t.id)),
+                <TagDot color={t.color} />,
+              ),
+            )}
             <h2 className={styles.folderSection}>Projects</h2>
             <div className={styles.fieldSearch}>
               <Search size={15} />
@@ -337,7 +286,12 @@ export function InboxPage({
                 aria-label="Find a project"
               />
             </div>
-            {folderButton(UNASSIGNED, 'Unassigned', unassignedCount, <Inbox size={16} />)}
+            {folderButton(
+              'unlinked',
+              'No project',
+              threads.filter(t => !isLinked(t) && inFolder(t, 'all')).length,
+              <FolderX size={16} />,
+            )}
             {folders.map(f => folderButton(projectFolder(f.id), f.name, f.count))}
           </nav>
           <p className={styles.folderFoot} title={connected.map(m => m.address).join('\n')}>
@@ -381,34 +335,16 @@ export function InboxPage({
           </div>
           <div className={styles.threadList}>
             {visible.map(t => (
-              <button
-                type="button"
+              <ThreadRow
                 key={t.id}
-                className={`${styles.threadItem} ${selectedId === t.id ? styles.threadSelected : ''} ${t.unread ? styles.threadUnread : ''}`}
-                aria-current={selectedId === t.id}
-                onClick={() => void openThread(t.id)}
-              >
-                <span className={styles.threadTop}>
-                  <span
-                    className={
-                      t.projectId || t.clientId ? styles.threadProject : styles.threadUnassigned
-                    }
-                  >
-                    {threadLabel(state, t)}
-                  </span>
-                  <small>{listTime(t.lastMessageAt)}</small>
-                </span>
-                <span className={styles.threadFrom}>
-                  {whoLabel(t)}
-                  {t.messageCount > 1 && <small> ({t.messageCount})</small>}
-                </span>
-                <span className={styles.threadSubject}>
-                  {t.unread && <i className={styles.unreadDot} aria-label="Unread" />}
-                  {t.subject}
-                  {t.hasAttachments && <Paperclip size={12} aria-label="Has attachments" />}
-                </span>
-                <span className={styles.threadSnippet}>{t.snippet}</span>
-              </button>
+                state={state}
+                thread={t}
+                who={whoLabel(t, ours)}
+                tags={tags}
+                selected={selectedId === t.id}
+                actorId={actor.id}
+                onOpen={() => void openThread(t.id)}
+              />
             ))}
             {data && !visible.length && (
               <div className={styles.mailEmpty}>
@@ -425,7 +361,9 @@ export function InboxPage({
                     ? connected.length
                       ? 'Email appears here as the connected mailboxes sync.'
                       : 'Email appears here once an Admin connects the Google Workspace mailboxes.'
-                    : 'Try another folder or search.'}
+                    : folder === 'assigned'
+                      ? 'Conversations a colleague gives you appear here.'
+                      : 'Try another folder or search.'}
                 </p>
               </div>
             )}
@@ -438,27 +376,29 @@ export function InboxPage({
           {open && open.thread.id === selectedId ? (
             <ThreadView
               state={state}
+              actor={actor}
               open={open}
               mailboxes={mailboxes}
               sendingEnabled={data?.sendingEnabled ?? false}
-              onBack={() => {
-                latestRequest.current = null;
-                setSelectedId(null);
-              }}
+              onBack={conv.close}
               onLink={() => setLinking(true)}
-              onReply={reply}
-              onDownload={download}
+              onReply={conv.reply}
+              onDownload={conv.download}
               loadImage={inbox.inlineImage}
               onAction={runAction}
-              analysis={{ load: inbox.analysis, analyse: inbox.analyse }}
-              crm={crm}
-              onLinkProject={link}
+              triage={{
+                tags,
+                onAssign: conv.assign,
+                onTag: conv.tag,
+                onCreateTag: conv.createTag,
+                onDeleteTag: conv.deleteTag,
+              }}
             />
           ) : (
             <div className={styles.mailEmpty}>
               <MessageSquare size={27} />
               <strong>{selectedId ? 'Opening conversation…' : 'Select a conversation'}</strong>
-              <p>Messages, project linking and replies appear here.</p>
+              <p>Messages, project linking, assignment, tags and replies appear here.</p>
             </div>
           )}
         </Card>
@@ -470,7 +410,9 @@ export function InboxPage({
           thread={open.thread}
           mailboxes={mailboxes}
           onClose={() => setLinking(false)}
-          onLink={link}
+          onLink={async projectId => {
+            if (await conv.link(projectId)) setLinking(false);
+          }}
         />
       )}
       {composing && (

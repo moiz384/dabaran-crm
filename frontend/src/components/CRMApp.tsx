@@ -102,6 +102,7 @@ export default function CRMApp() {
             onBack={nav.closeProject}
             onTask={nav.openTask}
             onAssign={() => nav.openAssignModal(project.id)}
+            inbox={store.inbox}
           />
         ) : (
           <ProjectsPage
@@ -157,14 +158,12 @@ export default function CRMApp() {
       case 'inbox':
         return (
           <InboxPage
+            // A new notification click opens a fresh Inbox on that conversation.
+            key={nav.mailThread?.at ?? 'inbox'}
             state={state}
+            actor={actor}
             inbox={store.inbox}
-            crm={{
-              actor,
-              createClient: store.addClientAction,
-              createProject: store.createProjectAction,
-              createTask: store.createTaskAction,
-            }}
+            openThreadId={nav.mailThread?.id ?? null}
           />
         );
 

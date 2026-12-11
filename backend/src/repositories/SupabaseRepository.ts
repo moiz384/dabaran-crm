@@ -40,7 +40,8 @@ import {
   type TaskInput,
   type TaskStatus,
   type ThreadAction,
-  type EmailAnalysis,
+  type EmailTag,
+  type TagColor,
   type ThreadResponse,
   type ThreadSummary,
 } from '@dabaran/shared';
@@ -173,6 +174,17 @@ const toThread = (r: Row): ThreadSummary => ({
   mailboxIds: r.mailbox_ids ?? [],
   labels: r.my_labels ?? [],
   mine: false, // set by the repository from the member's mailboxes
+  assignedTo: r.assigned_to ?? null,
+  assignedBy: r.assigned_by ?? null,
+  assignedAt: r.assigned_at ?? null,
+  tagIds: r.tag_ids ?? [],
+});
+
+const toTag = (r: Row): EmailTag => ({
+  id: r.id,
+  name: r.name,
+  color: r.color,
+  createdBy: r.created_by ?? null,
 });
 
 /** Marks a conversation as yours when it's in one of your mailboxes. */
@@ -206,6 +218,8 @@ const toMessage = (r: Row): EmailMessage => ({
 
 /** How many conversations the inbox loads at once. */
 const INBOX_LIMIT = 300;
+/** A project's conversations: "hundreds" is normal, this is a safety cap. */
+const PROJECT_EMAILS_LIMIT = 2000;
 
 /** Live sending goes through the Gmail API in routes/inbox.ts, not through this repository. */
 const SENDING_OFF = 'Sending needs the Gmail connection on the API server.';
@@ -456,20 +470,32 @@ export class SupabaseRepository implements CRMRepository {
 
   async loadInbox(): Promise<InboxResponse> {
     try {
-      const [mailboxes, threads] = await Promise.all([
+      const list = () => this.db.from('email_thread_list').select('*');
+      const [mailboxes, latest, assigned, tags] = await Promise.all([
         this.db.rpc('my_mailboxes'),
-        this.db
-          .from('email_thread_list')
-          .select('*')
+        list().order('last_message_at', { ascending: false }).limit(INBOX_LIMIT),
+        // Everything assigned to you, however old.
+        list()
+          .eq('assigned_to', this.actorId)
           .order('last_message_at', { ascending: false })
           .limit(INBOX_LIMIT),
+        this.loadTags(),
       ]);
       const boxes = ((check(mailboxes) ?? []) as Row[]).map(toMailbox);
       const mine = new Set(boxes.filter(b => b.canRead).map(b => b.id));
+      const rows = new Map<string, Row>();
+      // (Before 0012_email_triage.sql there's no assignment column: skip that part.)
+      const mineToDo = assigned.error ? [] : (assigned.data ?? []);
+      for (const r of [...(check(latest) ?? []), ...mineToDo] as Row[]) {
+        rows.set(r.id, r);
+      }
       return {
         mailboxes: boxes,
-        threads: ((check(threads) ?? []) as Row[]).map(r => withMine(toThread(r), mine)),
+        threads: [...rows.values()]
+          .map(r => withMine(toThread(r), mine))
+          .sort((x, y) => y.lastMessageAt.localeCompare(x.lastMessageAt)),
         sendingEnabled: false,
+        tags,
       };
     } catch (e) {
       // Before 0006_email.sql has been run, the table and function don't exist yet.
@@ -499,6 +525,56 @@ export class SupabaseRepository implements CRMRepository {
       thread: withMine(toThread(row), mine),
       messages: ((check(messages) ?? []) as Row[]).map(toMessage),
     };
+  }
+
+  /** Linked conversations are readable by all staff, so this is the whole project's mail. */
+  async projectEmails(projectId: string): Promise<InboxResponse> {
+    const [mailboxes, threads, tags] = await Promise.all([
+      this.myMailboxes(),
+      this.db
+        .from('email_thread_list')
+        .select('*')
+        .eq('project_id', projectId)
+        .order('last_message_at', { ascending: false })
+        .limit(PROJECT_EMAILS_LIMIT),
+      this.loadTags(),
+    ]);
+    const mine = new Set(mailboxes.filter(b => b.canRead).map(b => b.id));
+    return {
+      mailboxes,
+      threads: ((check(threads) ?? []) as Row[]).map(r => withMine(toThread(r), mine)),
+      sendingEnabled: false,
+      tags,
+    };
+  }
+
+  async assignThread(threadId: string, memberId: string | null): Promise<ThreadResponse> {
+    check(await this.db.rpc('assign_email_thread', { p_thread: threadId, p_member: memberId }));
+    return this.loadThread(threadId);
+  }
+
+  async tagThread(threadId: string, tagId: string, on: boolean): Promise<ThreadResponse> {
+    check(
+      await this.db.rpc('set_email_thread_tag', { p_thread: threadId, p_tag: tagId, p_on: on }),
+    );
+    return this.loadThread(threadId);
+  }
+
+  async createTag(name: string, color: TagColor): Promise<EmailTag> {
+    const id = check(await this.db.rpc('create_email_tag', { p_name: name, p_color: color }));
+    const row = check(await this.db.from('email_tags').select('*').eq('id', id).single());
+    return toTag(row as Row);
+  }
+
+  async deleteTag(tagId: string): Promise<void> {
+    check(await this.db.rpc('delete_email_tag', { p_tag: tagId }));
+  }
+
+  /** Before 0012_email_triage.sql has been run there are no tags yet: show none. */
+  private async loadTags(): Promise<EmailTag[]> {
+    const { data, error } = await this.db.from('email_tags').select('*').order('name');
+    if (error) return [];
+    return ((data ?? []) as Row[]).map(toTag);
   }
 
   async myMailboxes(): Promise<Mailbox[]> {
@@ -540,43 +616,6 @@ export class SupabaseRepository implements CRMRepository {
 
   async composeEmail(_input: ComposeInput): Promise<ThreadResponse> {
     throw new HttpError(503, SENDING_OFF);
-  }
-
-  async domainHints(domain: string) {
-    const messages = check(
-      await this.db
-        .from('email_messages')
-        .select('thread_id')
-        .ilike('from_address', `%@${domain}`)
-        .limit(300),
-    ) as Row[];
-    const ids = [...new Set((messages ?? []).map(m => m.thread_id as string))];
-    if (!ids.length) return [];
-    const threads = check(
-      await this.db
-        .from('email_threads')
-        .select('client_id, project_id')
-        .in('id', ids)
-        .not('client_id', 'is', null),
-    ) as Row[];
-    return (threads ?? []).map(t => ({ clientId: t.client_id, projectId: t.project_id ?? null }));
-  }
-
-  /** Row Level Security only returns it if the member may read the conversation. */
-  async latestAnalysis(threadId: string): Promise<EmailAnalysis | null> {
-    const rows = check(
-      await this.db
-        .from('email_analyses')
-        .select('result')
-        .eq('thread_id', threadId)
-        .order('created_at', { ascending: false })
-        .limit(1),
-    ) as Row[];
-    return (rows?.[0]?.result as EmailAnalysis | undefined) ?? null;
-  }
-
-  async saveAnalysis(_analysis: EmailAnalysis): Promise<void> {
-    throw new HttpError(500, 'Analyses are saved by the server');
   }
 
   async threadAction(_threadId: string, _action: ThreadAction): Promise<ThreadResponse> {

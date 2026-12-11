@@ -14,7 +14,6 @@ import {
   type AvatarResponse,
   type CreateProjectResponse,
   type CreateTaskResponse,
-  type AnalysisResponse,
   type ErrorResponse,
   type GoogleStatusResponse,
   type InboxResponse,
@@ -22,6 +21,7 @@ import {
   type ThreadResponse,
   type UpdateMemberResponse,
   type WorkspaceResponse,
+  type CreateTagResponse,
 } from '@dabaran/shared';
 import { createApp } from '../src/createApp';
 import { sanitizeComposedHtml, sanitizeReceivedHtml } from '../src/mail/sanitize';
@@ -42,7 +42,6 @@ const DEMO: AppConfig = {
   supabaseServiceRoleKey: '',
   googleDirectoryAdmins: [],
   cronSecret: '',
-  anthropicApiKey: '',
 };
 const LIVE_UNCONFIGURED: AppConfig = { ...DEMO, demoMode: false };
 
@@ -501,60 +500,137 @@ describe('demo mode API', () => {
       await call('POST', '/api/demo/reset');
     });
 
-    test('analysis: built-in rules, saved and reused, re-analysed on request', async () => {
+    test('assign a conversation: notified, and they can read it until it is taken back', async () => {
       await call('POST', '/api/demo/reset');
-      const none = await call<AnalysisResponse>(
-        'GET',
-        '/api/inbox/threads/thread-4/analysis',
-        'pm-1',
-      );
-      assert.equal(none.body.analysis, null);
+      const inbox = await call<InboxResponse>('GET', '/api/inbox', 'pm-1');
+      assert.equal(inbox.body.tags.length, 5);
+      const t1 = inbox.body.threads.find(t => t.id === 'thread-1');
+      assert.equal(t1?.assignedTo, 'pm-1');
+      assert.deepEqual(t1?.tagIds, ['tag-reply']);
 
-      const run = async (refresh = false) => {
-        const res = await fetch(base + '/api/inbox/threads/thread-4/analysis', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', [DEMO_USER_HEADER]: 'pm-1' },
-          body: JSON.stringify({ refresh }),
-        });
-        return (await res.json()) as AnalysisResponse; // leading keep-alive spaces are valid JSON
-      };
-      const first = await run();
-      assert.equal(first.analysis?.kind, 'new_project_request');
-      assert.equal(first.analysis?.model, 'rules');
-      assert.equal(first.analysis?.project.category, 'Development');
-      assert.match(first.analysis?.tasks[0]?.title ?? '', /^Provide a quote for a new website/);
-      const again = await run();
+      // thread-5 is in Nadia's (senior-1) mailbox and not linked: pm-1 can't read it yet.
+      assert.equal((await call('GET', '/api/inbox/threads/thread-5', 'pm-1')).status, 404);
       assert.equal(
-        again.analysis?.analysedAt,
-        first.analysis?.analysedAt,
-        'reused, not paid for twice',
-      );
-      await new Promise(r => setTimeout(r, 5));
-      const redone = await run(true);
-      assert.notEqual(redone.analysis?.analysedAt, first.analysis?.analysedAt);
-      const saved = await call<AnalysisResponse>(
-        'GET',
-        '/api/inbox/threads/thread-4/analysis',
-        'pm-1',
-      );
-      assert.equal(saved.body.analysis?.analysedAt, redone.analysis?.analysedAt);
-
-      // Learns from linking: Taylor's earlier conversation is linked to Paramount Limo · PPC.
-      const known = await fetch(base + '/api/inbox/threads/thread-1/analysis', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', [DEMO_USER_HEADER]: 'pm-1' },
-        body: '{}',
-      });
-      const knownBody = (await known.json()) as AnalysisResponse;
-      assert.equal(knownBody.analysis?.client.matchedClientId, 'client-1');
-      assert.equal(knownBody.analysis?.project.matchedProjectId, 'project-1');
-
-      // Someone who can't read the conversation can't analyse it either.
-      assert.equal(
-        (await call('POST', '/api/inbox/threads/thread-5/analysis', 'pm-1', {})).status,
+        (await call('POST', '/api/inbox/threads/thread-5/assign', 'pm-1', { memberId: 'pm-1' }))
+          .status,
         404,
       );
+      const given = await call<ThreadResponse>(
+        'POST',
+        '/api/inbox/threads/thread-5/assign',
+        'senior-1',
+        { memberId: 'pm-1' },
+      );
+      assert.equal(given.status, 200);
+      assert.equal(given.body.thread.assignedTo, 'pm-1');
+      assert.equal(given.body.thread.assignedBy, 'senior-1');
+      const ws = await call<WorkspaceResponse>('GET', '/api/workspace', 'pm-1');
+      const notice = ws.body.state.notices.find(n => n.type === 'email_assigned');
+      assert.equal(notice?.targetId, 'thread-5');
+      assert.match(notice?.message ?? '', /assigned you/);
+      assert.equal((await call('GET', '/api/inbox/threads/thread-5', 'pm-1')).status, 200);
+      const mine = await call<InboxResponse>('GET', '/api/inbox', 'pm-1');
+      assert.ok(mine.body.threads.some(t => t.id === 'thread-5' && !t.mine));
+
+      assert.equal(
+        (await call('POST', '/api/inbox/threads/thread-5/assign', 'senior-1', {})).status,
+        400,
+      );
+      assert.equal(
+        (
+          await call('POST', '/api/inbox/threads/thread-5/assign', 'senior-1', {
+            memberId: 'ghost',
+          })
+        ).status,
+        400,
+      );
+      await call('POST', '/api/inbox/threads/thread-5/assign', 'senior-1', { memberId: null });
+      assert.equal((await call('GET', '/api/inbox/threads/thread-5', 'pm-1')).status, 404);
       await call('POST', '/api/demo/reset');
+    });
+
+    test('tags: shared, anyone can add new ones, only the maker or an Admin deletes', async () => {
+      await call('POST', '/api/demo/reset');
+      const tagged = await call<ThreadResponse>(
+        'POST',
+        '/api/inbox/threads/thread-3/tags',
+        'pm-1',
+        {
+          tagId: 'tag-urgent',
+          on: true,
+        },
+      );
+      assert.deepEqual(tagged.body.thread.tagIds, ['tag-urgent']);
+      const seen = await call<ThreadResponse>('GET', '/api/inbox/threads/thread-3', 'prod-1');
+      assert.deepEqual(seen.body.thread.tagIds, ['tag-urgent'], 'everyone sees the same tags');
+      assert.equal(
+        (
+          await call('POST', '/api/inbox/threads/thread-3/tags', 'pm-1', {
+            tagId: 'nope',
+            on: true,
+          })
+        ).status,
+        400,
+      );
+      assert.equal(
+        (await call('POST', '/api/inbox/threads/thread-3/tags', 'pm-1', { tagId: 'tag-urgent' }))
+          .status,
+        400,
+      );
+
+      const made = await call<CreateTagResponse>('POST', '/api/inbox/tags', 'pm-1', {
+        name: ' Design ',
+        color: 'pink',
+      });
+      assert.equal(made.status, 201);
+      assert.equal(made.body.tag.name, 'Design');
+      const same = await call<CreateTagResponse>('POST', '/api/inbox/tags', 'pm-2', {
+        name: 'design',
+        color: 'blue',
+      });
+      assert.equal(same.body.tag.id, made.body.tag.id);
+      assert.equal(
+        (await call('POST', '/api/inbox/tags', 'pm-1', { name: 'X', color: 'neon' })).status,
+        400,
+      );
+      await call('POST', '/api/inbox/threads/thread-3/tags', 'pm-1', {
+        tagId: made.body.tag.id,
+        on: true,
+      });
+      assert.equal(
+        (await call('DELETE', `/api/inbox/tags/${made.body.tag.id}`, 'pm-2')).status,
+        400,
+      );
+      assert.equal(
+        (await call('DELETE', `/api/inbox/tags/${made.body.tag.id}`, 'pm-1')).status,
+        200,
+      );
+      const after = await call<ThreadResponse>('GET', '/api/inbox/threads/thread-3', 'pm-1');
+      assert.deepEqual(after.body.thread.tagIds, ['tag-urgent']);
+      assert.equal(
+        (await call('DELETE', '/api/inbox/tags/tag-urgent', 'pm-1')).status,
+        400,
+        'starting tags: Admins only',
+      );
+      assert.equal((await call('DELETE', '/api/inbox/tags/tag-urgent', 'admin-1')).status, 200);
+      await call('POST', '/api/demo/reset');
+    });
+
+    test("a project's emails: every linked conversation, for everyone", async () => {
+      await call('POST', '/api/demo/reset');
+      const { status, body } = await call<InboxResponse>(
+        'GET',
+        '/api/projects/project-1/emails',
+        'prod-1',
+      );
+      assert.equal(status, 200);
+      assert.deepEqual(
+        body.threads.map(t => t.id),
+        ['thread-1'],
+      );
+      assert.equal(body.tags.length, 5);
+      const none = await call<InboxResponse>('GET', '/api/projects/no-such/emails', 'prod-1');
+      assert.deepEqual(none.body.threads, []);
     });
 
     test('compose starts a linked conversation', async () => {

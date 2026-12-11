@@ -25,8 +25,11 @@ import {
   type EmailAddress,
   type EmailAttachment,
   type EmailMessage,
+  type EmailTag,
   type Mailbox,
+  type Member,
   type ReplyInput,
+  type TagColor,
   type ThreadAction,
   type ThreadResponse,
 } from '@dabaran/shared';
@@ -34,7 +37,7 @@ import { findMember } from '@/lib/selectors';
 import { Avatar, Button } from '@/components/ui';
 import { fileSize, fullTime, threadLabel } from './inboxFormat';
 import { MessageBody } from './MessageBody';
-import { AnalysisPanel, type AnalysisActions, type CrmActions } from './AnalysisPanel';
+import { TriageBar } from './TriageBar';
 import { AttachmentChips } from './AttachmentChips';
 import { RichEditor } from './RichEditor';
 import { useAttachments } from './useAttachments';
@@ -42,37 +45,49 @@ import styles from '@/styles/CRM.module.css';
 
 const list = (addresses: EmailAddress[]) => addresses.map(addressLabel).join(', ');
 
-/** One conversation (Figma W24/W26): its messages, project link, and the reply box. */
+/** What you can do to sort a conversation: assign it, tag it. */
+export interface TriageActions {
+  tags: EmailTag[];
+  onAssign: (memberId: string | null) => Promise<void>;
+  onTag: (tagId: string, on: boolean) => Promise<void>;
+  onCreateTag: (name: string, color: TagColor) => Promise<EmailTag | null>;
+  onDeleteTag: (tag: EmailTag) => Promise<void>;
+}
+
+/**
+ * One conversation (Figma W24/W26): its messages, project link, who it's assigned to, its tags,
+ * and the reply box. Used by the Inbox and by a project's Emails section.
+ */
 export function ThreadView({
   state,
+  actor,
   open,
   mailboxes,
   sendingEnabled,
   onBack,
+  backLabel = 'Conversations',
   onLink,
   onReply,
   onDownload,
   loadImage,
   onAction,
-  analysis,
-  crm,
-  onLinkProject,
+  triage,
 }: {
   state: CRMState;
+  actor: Member;
   open: ThreadResponse;
   mailboxes: Mailbox[];
   sendingEnabled: boolean;
   /** Small screens: back to the conversation list. */
   onBack: () => void;
+  backLabel?: string;
   onLink: () => void;
   onReply: (input: ReplyInput, fromAddress: string) => Promise<boolean>;
   onDownload: (attachment: EmailAttachment) => void;
   /** Fetches an image shown inside an email (cid:), or null. */
   loadImage: (attachmentId: string) => Promise<Blob | null>;
   onAction: (action: ThreadAction) => Promise<void>;
-  analysis: AnalysisActions;
-  crm: CrmActions;
-  onLinkProject: (projectId: string) => Promise<void>;
+  triage: TriageActions;
 }) {
   const { thread, messages } = open;
   const label = threadLabel(state, thread);
@@ -85,7 +100,7 @@ export function ThreadView({
   return (
     <>
       <button type="button" className={`${styles.backLink} ${styles.inboxBack}`} onClick={onBack}>
-        <ArrowLeft size={15} /> Conversations
+        <ArrowLeft size={15} /> {backLabel}
       </button>
       <div className={styles.threadHead}>
         {thread.mine && <ThreadTools labels={thread.labels} onAction={onAction} />}
@@ -98,21 +113,15 @@ export function ThreadView({
             <Link2 size={13} /> {linked ? 'Change project' : 'Link to project'}
           </button>
         </div>
+        <TriageBar state={state} actor={actor} thread={thread} {...triage} />
         {!linked && (
           <p className={styles.noteBox}>
-            Only the people whose mailbox it&apos;s in can see this conversation until it&apos;s
-            linked to a project.
+            Until it&apos;s linked to a project, only the people whose mailbox it&apos;s in (and
+            whoever it&apos;s assigned to) can see this conversation. Linking it shows it on the
+            project page for everyone.
           </p>
         )}
       </div>
-
-      <AnalysisPanel
-        state={state}
-        thread={thread}
-        analysis={analysis}
-        crm={crm}
-        onLink={onLinkProject}
-      />
 
       <div className={styles.messageList}>
         {messages.map((m, i) => {

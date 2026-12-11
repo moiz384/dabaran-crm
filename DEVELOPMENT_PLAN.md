@@ -39,7 +39,8 @@
 - [x] Each signed-in person's own mailbox imported (last year) and synced every 5 minutes; nobody reads other people's unlinked mail
 - [x] Shared inbox: folders (Inbox, Starred, Sent, Spam, Trash, All mail), reply / reply all / new email through Gmail with Cc, Bcc, formatting and attachments (≤ 3 MB sent)
 - [x] Actions applied in Gmail: archive, delete to Trash, spam / not spam, star, mark unread
-- [x] Unassigned inbox, manual linking to projects, and "Analyse email" suggestions (built-in rules; a person confirms)
+- [x] Manual linking of conversations to projects; each project page shows all its linked emails (read, reply, assign, tag there)
+- [x] Email triage: assign a conversation to a staff member (notified; "Assigned to me" folder; they can read it) and shared colored tags with tag folders/filters
 - [ ] Choosing who can read and send from shared addresses (projects@…) in the app
 - [ ] Attachments over 3 MB; near-instant mail (Gmail push); kinetic-flow.com mailboxes after its migration
 
@@ -54,7 +55,7 @@
 
 ## Explicitly excluded from MVP
 
-- AI suggestions, AI-generated project changes, AI task automation (Analyse email uses built-in rules and only suggests; an optional Claude reader exists but is off)
+- AI suggestions, AI-generated project changes, AI task automation ("Analyse email" was tried and removed in favour of linking, assignment and tags)
 - Project visibility grants, budget-visibility approvals, restricted budget fields
 - Mandatory task checklists or percentage completion bars
 - Separate contacts-management module
