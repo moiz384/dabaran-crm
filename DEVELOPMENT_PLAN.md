@@ -16,12 +16,14 @@
 
 ## Milestone 2 · Live database and authentication
 
-- [ ] Supabase project created and Auth providers configured
-- [ ] Migration reviewed, applied, and tested with real role accounts
-- [ ] Admin onboarding/invitations, role assignments and user lifecycle
+- [x] Supabase project created; Google sign-in limited to dabaran.com and kinetic-flow.com
+- [x] Migrations 0001–0011 applied to the live database (each tested first on a scratch Postgres)
+- [x] Staff lifecycle from Google Workspace: roles from the `crm-*` groups, job title and department from Google profiles, hourly directory sync with preview (replaces CRM invitations)
+- [x] Audit log written by database triggers (roles, departments, access, PM assignments, projects, payments)
+- [ ] Tested with real staff in every role
 - [ ] Real-time event notifications and end-to-end PM assignment conflict testing
-- [ ] Audit integrity, role-specific write permissions and database constraints reviewed
-- [ ] Regression tests across all four roles and mobile layouts
+- [ ] Full review of role-specific write permissions and database constraints
+- [ ] Regression tests across all four roles and mobile layouts (partly automated today)
 
 ## Milestone 3 · Payment intake
 
@@ -33,22 +35,26 @@
 
 ## Milestone 4 · Shared communication
 
-- [ ] Gmail and Zoho OAuth / mailbox permission model
-- [ ] Sync thread metadata and messages to client/project records
-- [ ] Shared inbox and authorized replying without leaving the CRM
-- [ ] Unassigned inbox and manual matching
-- [ ] Safe retries, attachment handling, audit history
+- [x] Gmail connection without stored keys (Vercel OIDC → Google workload identity → domain-wide delegation); Zoho dropped
+- [x] Each signed-in person's own mailbox imported (last year) and synced every 5 minutes; nobody reads other people's unlinked mail
+- [x] Shared inbox: folders (Inbox, Starred, Sent, Spam, Trash, All mail), reply / reply all / new email through Gmail with Cc, Bcc, formatting and attachments (≤ 3 MB sent)
+- [x] Actions applied in Gmail: archive, delete to Trash, spam / not spam, star, mark unread
+- [x] Unassigned inbox, manual linking to projects, and "Analyse email" suggestions (built-in rules; a person confirms)
+- [ ] Choosing who can read and send from shared addresses (projects@…) in the app
+- [ ] Attachments over 3 MB; near-instant mail (Gmail push); kinetic-flow.com mailboxes after its migration
 
 ## Milestone 5 · Operational readiness
 
+- [x] Staff administration (People & Roles, role capabilities, audit log)
+- [x] Task board (Figma S04), Calendar and Reports
 - [ ] Fathom meeting imports and deterministic source linking
-- [ ] Task activity dashboard, timeline, staff admin and notifications
+- [ ] Notifications by email or real-time
 - [ ] Deployment under the company domain
 - [ ] Automated CI, production error monitoring, backups, security testing
 
 ## Explicitly excluded from MVP
 
-- AI suggestions, AI-generated project changes, AI task automation
+- AI suggestions, AI-generated project changes, AI task automation (Analyse email uses built-in rules and only suggests; an optional Claude reader exists but is off)
 - Project visibility grants, budget-visibility approvals, restricted budget fields
 - Mandatory task checklists or percentage completion bars
 - Separate contacts-management module

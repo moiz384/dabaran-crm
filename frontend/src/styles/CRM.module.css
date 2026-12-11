@@ -3404,3 +3404,675 @@
   font-size: 11px;
   color: #8894a7;
 }
+
+/* ── Tasks: board view (Figma S04) ── */
+.board {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.boardColumn {
+  background: #f1f3f8;
+  border-radius: 12px;
+  padding: 12px;
+  min-height: 420px;
+  border: 2px solid transparent;
+  transition:
+    border-color 0.12s,
+    background 0.12s;
+}
+
+.boardDropOk {
+  border-color: #b9b0f5;
+  background: #f0edff;
+}
+
+.boardDropNo {
+  border-color: #f2c6cd;
+}
+
+.boardHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 12px;
+}
+
+.boardHead h2 {
+  margin: 0;
+  font-size: 15px;
+  flex: 1;
+}
+
+.boardHead small {
+  min-width: 26px;
+  text-align: center;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: #fff;
+  font-size: 11px;
+  color: #4b5872;
+}
+
+.boardHead i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.dot_todo {
+  background: #6b778c;
+}
+
+.dot_in_progress {
+  background: #6655e8;
+}
+
+.dot_overdue {
+  background: #c2415a;
+}
+
+.dot_completed {
+  background: #1f9d63;
+}
+
+.boardHint {
+  margin: 0 4px 10px;
+  font-size: 11px;
+  color: #b14459;
+}
+
+.boardCards {
+  display: grid;
+  gap: 10px;
+}
+
+.boardEmpty {
+  margin: 6px 4px;
+  font-size: 12px;
+  color: #98a3b5;
+}
+
+.taskCard {
+  background: #fff;
+  border: 1px solid #e5eaf2;
+  border-radius: 10px;
+  cursor: grab;
+}
+
+.taskCard:active {
+  cursor: grabbing;
+}
+
+.taskCard:hover {
+  border-color: #cfc8f6;
+  box-shadow: 0 4px 14px #1c28400d;
+}
+
+.taskCardOpen {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  text-align: left;
+  padding: 14px 14px 12px !important;
+}
+
+.taskCardOpen strong {
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+
+.taskCardOpen small {
+  font-size: 12px;
+  color: #7c889c;
+}
+
+.taskCard footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 0 14px;
+  padding: 10px 0 12px;
+  border-top: 1px solid #eef1f6;
+  font-size: 11.5px;
+  color: #6b778c;
+}
+
+.taskCard footer > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: auto;
+}
+
+.taskCardLate {
+  color: #c2415a !important;
+  font-weight: 700;
+}
+
+.filters .segmented {
+  margin-left: auto;
+}
+
+.filters .segmented button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 1200px) {
+  .board {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .board {
+    grid-template-columns: 1fr;
+  }
+
+  .boardColumn {
+    min-height: 0;
+  }
+}
+
+/* ── Calendar: task due dates, project deadlines and starts ──
+   Colours validated with the dataviz palette script (light surface): all checks pass. */
+.calNav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.calNav h2 {
+  margin: 0 0 0 6px;
+  font-size: 17px;
+  white-space: nowrap;
+}
+
+.calKinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.calKinds label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  color: var(--cal);
+}
+
+.cal_task {
+  --cal: #6655e8;
+  --cal-bg: #f0edff;
+}
+
+.cal_deadline {
+  --cal: #c2671d;
+  --cal-bg: #fdf1e6;
+}
+
+.cal_start {
+  --cal: #00978c;
+  --cal-bg: #e3f6f4;
+}
+
+.calCard {
+  padding: 0 !important;
+  overflow: hidden;
+}
+
+.calGrid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.calWeekday {
+  padding: 10px 10px 8px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #8a97aa;
+  border-bottom: 1px solid #eef1f6;
+}
+
+.calDay {
+  min-height: 112px;
+  padding: 6px;
+  border-right: 1px solid #eef1f6;
+  border-bottom: 1px solid #eef1f6;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.calDay:nth-child(7n) {
+  border-right: 0;
+}
+
+.calOutside {
+  background: #fafbfd;
+}
+
+.calOutside .calDate {
+  color: #b4bcc9 !important;
+}
+
+.calSelected {
+  background: #faf9ff;
+}
+
+.calDate {
+  align-self: flex-start;
+  width: 26px;
+  height: 26px;
+  border-radius: 50% !important;
+  font-size: 12px;
+  font-weight: 700;
+  color: #33415a !important;
+}
+
+.calDate:hover {
+  background: #f0edff !important;
+}
+
+.calToday .calDate {
+  background: #6655e8 !important;
+  color: #fff !important;
+}
+
+.calItem {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
+  padding: 3px 6px !important;
+  border-radius: 6px !important;
+  border-left: 3px solid var(--cal) !important;
+  background: var(--cal-bg) !important;
+  font-size: 11px;
+  text-align: left;
+  color: #26324a !important;
+}
+
+.calItem svg {
+  flex: none;
+  color: var(--cal);
+}
+
+.calItem span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.calItem:hover {
+  filter: brightness(0.97);
+}
+
+.calLate span {
+  color: #c2415a;
+  font-weight: 700;
+}
+
+.calDone span {
+  text-decoration: line-through;
+  color: #8894a7;
+}
+
+.calMore {
+  font-size: 11px;
+  font-weight: 700;
+  color: #6655e8 !important;
+  text-align: left;
+  padding: 2px 6px !important;
+}
+
+.calAgenda {
+  display: none;
+}
+
+.calDetail {
+  margin-top: 16px;
+}
+
+.calDetail h2 {
+  margin: 0 0 10px;
+}
+
+.calDetail ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.calDetail li button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px !important;
+  border-radius: 8px !important;
+  flex-wrap: wrap;
+}
+
+.calDetail li button:hover {
+  background: #f8f7ff !important;
+}
+
+.calDetail li small {
+  color: #8894a7;
+}
+
+.calTag {
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 10px;
+  color: var(--cal);
+  background: var(--cal-bg);
+}
+
+@media (max-width: 920px) {
+  .calDay {
+    min-height: 86px;
+  }
+
+  .calItem span {
+    display: none;
+  }
+
+  .calItem {
+    justify-content: center;
+  }
+}
+
+@media (max-width: 600px) {
+  .calGrid {
+    display: none;
+  }
+
+  .calAgenda {
+    display: grid;
+    gap: 14px;
+    padding: 14px;
+  }
+
+  .calAgenda h3 {
+    margin: 0 0 6px;
+    font-size: 12px;
+    color: #65738b;
+  }
+
+  .calAgenda .calItem {
+    margin-bottom: 4px;
+    justify-content: flex-start;
+  }
+
+  .calAgenda .calItem span {
+    display: inline;
+  }
+
+  .calKinds {
+    margin-left: 0;
+  }
+}
+
+/* ── Reports: charts (bars ≤ 24px, 4px rounded data-ends, 2px gaps, hairline axes) ── */
+.reportGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.chartCard {
+  min-width: 0;
+}
+
+.chartHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.chartHead h2 {
+  margin: 0;
+}
+
+.chartHead small {
+  font-size: 11px;
+  color: #8894a7;
+}
+
+.chartHead .textLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+}
+
+.chartLegend {
+  list-style: none;
+  display: flex;
+  gap: 16px;
+  margin: 0 0 12px;
+  padding: 0;
+  font-size: 12px;
+  color: #33415a;
+}
+
+.chartLegend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.chartLegend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.barList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.barRow {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(90px, 32%) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 3px 4px;
+  border-radius: 6px;
+  outline: 0;
+}
+
+.barRow:hover,
+.barRow:focus-visible {
+  background: #f6f5ff;
+}
+
+.barLabel {
+  font-size: 12px;
+  color: #33415a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.barTrack {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.barFill,
+.barStack {
+  display: flex;
+  height: 18px;
+  min-width: 2px;
+  border-radius: 0 4px 4px 0;
+  overflow: hidden;
+}
+
+.barStack {
+  gap: 2px;
+  background: transparent;
+}
+
+.barStack i {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+}
+
+.barStack i:last-child {
+  border-radius: 0 4px 4px 0;
+}
+
+.barTrack b {
+  font-size: 12px;
+  font-weight: 700;
+  color: #1c2840;
+  white-space: nowrap;
+}
+
+.chartTip {
+  display: none;
+  position: absolute;
+  z-index: 5;
+  left: 32%;
+  bottom: calc(100% + 4px);
+  padding: 6px 9px;
+  border-radius: 7px;
+  background: #1c2840;
+  color: #fff;
+  font-size: 11.5px;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 6px 18px #1c284033;
+}
+
+.barRow:hover .chartTip,
+.barRow:focus-visible .chartTip,
+.columnItem:hover .chartTip,
+.columnItem:focus-visible .chartTip {
+  display: block;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 8px;
+  height: 220px;
+}
+
+.columnsAxis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding-bottom: 22px;
+  font-size: 10.5px;
+  color: #8894a7;
+}
+
+.columnsPlot {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 2px;
+  background:
+    linear-gradient(#e8ecf3, #e8ecf3) 0 0 / 100% 1px no-repeat,
+    linear-gradient(#e8ecf3, #e8ecf3) 0 calc((100% - 22px) / 2) / 100% 1px no-repeat;
+}
+
+.columnItem {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  outline: 0;
+  border-radius: 6px;
+}
+
+.columnItem:hover,
+.columnItem:focus-visible {
+  background: #f6f5ff;
+}
+
+.columnBar {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  border-bottom: 1px solid #d5dbe6;
+}
+
+.columnBar i {
+  display: block;
+  width: min(24px, 70%);
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+}
+
+.columnBar b {
+  font-size: 11px;
+  color: #1c2840;
+  margin-bottom: 3px;
+}
+
+.columnItem small {
+  height: 22px;
+  line-height: 22px;
+  font-size: 10.5px;
+  color: #8894a7;
+  white-space: nowrap;
+}
+
+.columnItem .chartTip {
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(100% - 10px);
+}
+
+@media (max-width: 1200px) {
+  .reportGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .columnItem small {
+    font-size: 9px;
+  }
+}

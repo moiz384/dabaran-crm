@@ -10,6 +10,10 @@ const TONE_BY_LABEL: Record<string, 'Red' | 'Amber' | 'Green' | 'Purple'> = {
   'On hold': 'Amber',
   Completed: 'Green',
   'In progress': 'Purple',
+  // Task priority and board cards
+  Urgent: 'Red',
+  High: 'Amber',
+  Done: 'Green',
   // Staff (People & Roles)
   Active: 'Green',
   Deactivated: 'Red',

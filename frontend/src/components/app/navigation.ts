@@ -1,4 +1,12 @@
-import { FolderKanban, Inbox, LayoutDashboard, ListTodo, UsersRound } from 'lucide-react';
+import {
+  BarChart3,
+  CalendarDays,
+  FolderKanban,
+  Inbox,
+  LayoutDashboard,
+  ListTodo,
+  UsersRound,
+} from 'lucide-react';
 
 /** Every screen the app can show. There is no URL routing yet — this is in-memory state. */
 export type Page =
@@ -7,6 +15,8 @@ export type Page =
   | 'tasks'
   | 'inbox'
   | 'clients'
+  | 'calendar'
+  | 'reports'
   | 'notifications'
   | 'assignments'
   | 'settings'
@@ -25,4 +35,6 @@ export const MAIN_NAV = [
   { id: 'tasks', label: 'My Tasks', icon: ListTodo },
   { id: 'inbox', label: 'Inbox', icon: Inbox },
   { id: 'clients', label: 'Clients', icon: UsersRound },
+  { id: 'calendar', label: 'Calendar', icon: CalendarDays },
+  { id: 'reports', label: 'Reports', icon: BarChart3 },
 ] as const satisfies readonly { id: Page; label: string; icon: unknown }[];

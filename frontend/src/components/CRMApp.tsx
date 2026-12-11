@@ -37,6 +37,8 @@ import { ClientDetailPage } from './pages/clients/ClientDetailPage';
 import { ClientsPage } from './pages/clients/ClientsPage';
 import { DashboardPage } from './pages/dashboard/DashboardPage';
 import { InboxPage } from './pages/inbox/InboxPage';
+import { CalendarPage } from './pages/calendar/CalendarPage';
+import { ReportsPage } from './pages/reports/ReportsPage';
 import { NotificationsPage } from './pages/notifications/NotificationsPage';
 import { ProjectDetailPage } from './pages/projects/ProjectDetailPage';
 import { ProjectsPage } from './pages/projects/ProjectsPage';
@@ -123,7 +125,13 @@ export default function CRMApp() {
             onBack={nav.closeTask}
           />
         ) : (
-          <TasksPage state={state} onTask={nav.openTask} onNew={() => nav.openModal('task')} />
+          <TasksPage
+            state={state}
+            actor={actor}
+            onTask={nav.openTask}
+            onNew={() => nav.openModal('task')}
+            onStatus={(taskId, status) => store.updateTaskAction(taskId, '', status)}
+          />
         );
       }
 
@@ -159,6 +167,19 @@ export default function CRMApp() {
             }}
           />
         );
+
+      case 'calendar':
+        return (
+          <CalendarPage
+            state={state}
+            actor={actor}
+            onTask={nav.openTask}
+            onProject={nav.openProject}
+          />
+        );
+
+      case 'reports':
+        return <ReportsPage state={state} />;
 
       case 'notifications':
         return (
