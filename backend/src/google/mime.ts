@@ -26,6 +26,8 @@ export interface MimeEmail {
   /** The answered email's References plus its Message-ID. */
   references?: string[];
   attachments?: MimeAttachment[];
+  /** Extra headers, e.g. the CRM's own alert marker. Names and values must be plain ASCII. */
+  extraHeaders?: Record<string, string>;
 }
 
 // eslint-disable-next-line no-control-regex
@@ -71,6 +73,9 @@ export function buildMime(email: MimeEmail, messageId = newMessageId(email.from.
     `Date: ${new Date().toUTCString().replace('GMT', '+0000')}`,
     ...(email.inReplyTo ? [`In-Reply-To: ${email.inReplyTo}`] : []),
     ...(email.references?.length ? [`References: ${email.references.join(' ')}`] : []),
+    ...Object.entries(email.extraHeaders ?? {}).map(
+      ([name, value]) => `${name}: ${value.replace(/[\r\n]/g, ' ')}`,
+    ),
     'MIME-Version: 1.0',
   ];
 

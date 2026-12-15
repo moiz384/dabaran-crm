@@ -562,6 +562,11 @@ export class DemoRepository implements CRMRepository {
     this.patchOwnMember({ avatarUrl: null });
   }
 
+  /** Demo mode sends nothing; the switch is only remembered. */
+  async setEmailAlerts(on: boolean) {
+    this.patchOwnMember({ emailAlerts: on });
+  }
+
   private patchOwnMember(changes: Partial<Member>) {
     const { state } = this.store;
     this.store.state = {

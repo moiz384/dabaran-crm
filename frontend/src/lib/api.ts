@@ -16,6 +16,7 @@ import {
   type CreateTagResponse,
   type CreateTaskResponse,
   type DirectorySyncResponse,
+  type EmailAlertsRequest,
   type ErrorResponse,
   type GoogleStatusResponse,
   type InboxResponse,
@@ -117,6 +118,10 @@ export function createApiClient(getDemoPersona: () => string) {
     uploadAvatar: (photo: Blob) => request<AvatarResponse>('PUT', '/me/avatar', photo),
 
     removeAvatar: () => request<AvatarResponse>('DELETE', '/me/avatar'),
+
+    /** Your own notification emails on or off. */
+    setEmailAlerts: (emailAlerts: boolean) =>
+      request<EmailAlertsRequest>('PUT', '/me/email-alerts', { emailAlerts }),
 
     /** Admin only: everyone, including deactivated and not-yet-signed-in people. */
     listPeople: () => request<PeopleResponse>('GET', '/admin/people'),

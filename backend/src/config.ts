@@ -19,6 +19,8 @@ export interface AppConfig {
   googleDirectoryAdmins: string[];
   /** SECRET. Vercel sends it with scheduled (cron) requests. */
   cronSecret: string;
+  /** The CRM's web address, for links in email alerts (e.g. https://crm.dabaran.com). */
+  appUrl: string;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -39,5 +41,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       .map(s => s.trim().toLowerCase())
       .filter(Boolean),
     cronSecret: env.CRON_SECRET || '',
+    appUrl: (env.APP_URL || '').trim(),
   };
 }

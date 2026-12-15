@@ -38,6 +38,8 @@ export interface Member {
   managedByGoogle?: boolean;
   /** Profile photo URL, visible to every team member. Null/absent → show initials. */
   avatarUrl?: string | null;
+  /** Their notifications are also emailed to them (on unless they turned it off). */
+  emailAlerts?: boolean;
 }
 export interface Client {
   id: string;
@@ -632,6 +634,40 @@ export function createTask(
     );
   return { state: next, task, duplicates };
 }
+/** The words the app shows for each task status. */
+export const TASK_STATUS_WORDS: Record<TaskStatus, string> = {
+  todo: 'To do',
+  in_progress: 'In progress',
+  blocked: 'Blocked',
+  completed: 'Completed',
+};
+
+/**
+ * Same rule as task_status_audit in 0014_task_status_alerts.sql: the task's assignee, its
+ * creator and the project's PM are told, never the person who changed it. An unread earlier
+ * status alert for the task is replaced by the new one.
+ */
+function notifyStatusChange(state: CRMState, actor: Member, task: Task, previous: TaskStatus) {
+  const pmId = state.projects.find(p => p.id === task.projectId)?.pmId ?? null;
+  for (const n of state.notices) {
+    if (n.targetId === task.id && n.type === 'task_updated' && !n.readAt && !n.resolvedAt) {
+      n.resolvedAt = nowIso();
+    }
+  }
+  const people = new Set([task.assigneeId, task.createdBy, pmId]);
+  for (const recipientId of people) {
+    if (!recipientId || recipientId === actor.id) continue;
+    if (!state.members.some(m => m.id === recipientId)) continue;
+    notify(
+      state,
+      recipientId,
+      'task_updated',
+      task.status === 'completed' ? 'Task completed' : 'Task status changed',
+      `${actor.name} moved "${task.title}" from ${TASK_STATUS_WORDS[previous]} to ${TASK_STATUS_WORDS[task.status]}.`,
+      task.id,
+    );
+  }
+}
 export function addTaskActivity(
   state: CRMState,
   actorId: string,
@@ -663,6 +699,7 @@ export function addTaskActivity(
       message: `Changed status from ${formatStatus(previous)} to ${formatStatus(status)}`,
       createdAt: nowIso(),
     });
+    notifyStatusChange(next, actor, task, previous);
   }
   if (message.trim())
     next.activities.unshift({

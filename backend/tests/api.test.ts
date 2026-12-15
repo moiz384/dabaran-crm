@@ -42,6 +42,7 @@ const DEMO: AppConfig = {
   supabaseServiceRoleKey: '',
   googleDirectoryAdmins: [],
   cronSecret: '',
+  appUrl: '',
 };
 const LIVE_UNCONFIGURED: AppConfig = { ...DEMO, demoMode: false };
 
@@ -668,6 +669,20 @@ describe('demo mode API', () => {
       assert.doesNotMatch(clean, /onerror|javascript:|<iframe|<form|<input|<script/i);
       assert.equal(sanitizeComposedHtml('<h1 style="x">Big</h1><u>u</u>'), 'Big<u>u</u>');
     });
+  });
+
+  test('email alerts: each person turns their own on or off', async () => {
+    await call('POST', '/api/demo/reset');
+    assert.equal((await call('PUT', '/api/me/email-alerts', 'pm-1', {})).status, 400);
+    const off = await call<{ emailAlerts: boolean }>('PUT', '/api/me/email-alerts', 'pm-1', {
+      emailAlerts: false,
+    });
+    assert.equal(off.status, 200);
+    assert.equal(off.body.emailAlerts, false);
+    const ws = await call<WorkspaceResponse>('GET', '/api/workspace', 'pm-1');
+    assert.equal(ws.body.state.members.find(m => m.id === 'pm-1')?.emailAlerts, false);
+    assert.notEqual(ws.body.state.members.find(m => m.id === 'pm-2')?.emailAlerts, false);
+    await call('POST', '/api/demo/reset');
   });
 
   describe('profile photo', () => {

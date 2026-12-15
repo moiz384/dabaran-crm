@@ -17,7 +17,7 @@
 ## Milestone 2 · Live database and authentication
 
 - [x] Supabase project created; Google sign-in limited to dabaran.com and kinetic-flow.com
-- [x] Migrations 0001–0011 applied to the live database (each tested first on a scratch Postgres)
+- [x] Migrations 0001–0012 applied to the live database (each tested first on a scratch Postgres)
 - [x] Staff lifecycle from Google Workspace: roles from the `crm-*` groups, job title and department from Google profiles, hourly directory sync with preview (replaces CRM invitations)
 - [x] Audit log written by database triggers (roles, departments, access, PM assignments, projects, payments)
 - [ ] Tested with real staff in every role
@@ -49,7 +49,8 @@
 - [x] Staff administration (People & Roles, role capabilities, audit log)
 - [x] Task board (Figma S04), Calendar and Reports
 - [ ] Fathom meeting imports and deterministic source linking
-- [ ] Notifications by email or real-time
+- [x] Notifications by email: one alert per person in their own Gmail inbox every few minutes (unread only), on/off in Settings
+- [ ] Real-time notifications
 - [ ] Deployment under the company domain
 - [ ] Automated CI, production error monitoring, backups, security testing
 

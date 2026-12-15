@@ -34,7 +34,13 @@ export async function proxy(request: NextRequest) {
   const { data } = await client.auth.getUser();
   const path = request.nextUrl.pathname;
   if (path.startsWith('/login') || path.startsWith('/auth/')) return response;
-  if (!data.user) return NextResponse.redirect(new URL('/login', request.url));
+  if (!data.user) {
+    // Keep an email alert's ?notice= so the app can open it after sign-in.
+    const login = new URL('/login', request.url);
+    const notice = request.nextUrl.searchParams.get('notice');
+    if (notice) login.searchParams.set('notice', notice);
+    return NextResponse.redirect(login);
+  }
   // A session from before sign-in was limited to company accounts: end it.
   if (!isCompanyEmail(data.user.email)) {
     await client.auth.signOut();

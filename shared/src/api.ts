@@ -38,6 +38,8 @@
  * | POST   | /api/inbox/compose                     | ComposeInput         | ThreadResponse         |
  * | PUT    | /api/me/avatar                         | image bytes (*)      | AvatarResponse         |
  * | DELETE | /api/me/avatar                         | –                    | AvatarResponse         |
+ * | PUT    | /api/me/email-alerts                   | EmailAlertsRequest   | EmailAlertsRequest     |
+ * | GET    | /api/cron/notification-emails (Vercel cron) | –               | –                      |
  * | POST   | /api/demo/reset            (demo only) | –                    | OkResponse             |
  * | POST   | /api/payment-portal/webhook            | portal event         | 501 until verified     |
  *
@@ -247,6 +249,11 @@ export type AvatarContentType = (typeof AVATAR_CONTENT_TYPES)[number];
 export const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
 
 /** The caller's profile photo after an upload or removal (null = initials). */
+/** Your own on/off switch for notification emails. */
+export interface EmailAlertsRequest {
+  emailAlerts: boolean;
+}
+
 export interface AvatarResponse {
   avatarUrl: string | null;
 }

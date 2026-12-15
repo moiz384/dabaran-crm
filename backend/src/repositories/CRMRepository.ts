@@ -96,4 +96,6 @@ export interface CRMRepository {
   setAvatar(image: Buffer, contentType: AvatarContentType): Promise<string>;
   /** Remove the member's profile photo. */
   removeAvatar(): Promise<void>;
+  /** Turn the member's own notification emails on or off. */
+  setEmailAlerts(on: boolean): Promise<void>;
 }

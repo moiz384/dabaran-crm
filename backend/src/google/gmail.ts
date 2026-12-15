@@ -108,6 +108,16 @@ export function gmailClient(token: string, fetchImpl: Fetch = fetch) {
         body: JSON.stringify(threadId ? { raw, threadId } : { raw }),
       }))!,
 
+    /**
+     * Puts an email straight into this mailbox (nothing is sent), e.g. a CRM alert in the Inbox.
+     * Gmail files it by the email's Date header.
+     */
+    insert: async (raw: string, labelIds: string[]) =>
+      (await call<{ id: string; threadId: string }>('/messages?internalDateSource=dateHeader', {
+        method: 'POST',
+        body: JSON.stringify({ raw, labelIds }),
+      }))!,
+
     /** An attachment's bytes (base64url in `data`). */
     getAttachment: async (messageId: string, attachmentId: string) =>
       call<{ data: string; size: number }>(
@@ -192,10 +202,15 @@ export function parseAddressList(value: string): EmailAddress[] {
 /** `<a@x> <b@y>` → ['<a@x>', '<b@y>'] */
 const messageIds = (value: string) => value.match(/<[^<>\s]+>/g) ?? [];
 
-/** Never shown in the CRM: unsent drafts and Google Chat messages. Spam and Trash are folders. */
+/**
+ * Never shown in the CRM: unsent drafts, Google Chat messages, and the CRM's own notification
+ * alerts (marked with ALERT_HEADER). Spam and Trash are folders.
+ */
 export const HIDDEN_LABELS = ['DRAFT', 'CHAT'];
+export const ALERT_HEADER = 'X-Dabaran-CRM-Alert';
 export const isHidden = (m: GmailMessage) =>
-  (m.labelIds ?? []).some(l => HIDDEN_LABELS.includes(l));
+  (m.labelIds ?? []).some(l => HIDDEN_LABELS.includes(l)) ||
+  Boolean(header(m.payload, ALERT_HEADER));
 
 export interface IngestAttachment {
   filename: string;

@@ -1,9 +1,10 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { createClient } from '@/lib/supabase/client';
 import { COMPANY_DOMAINS_TEXT } from '@dabaran/shared';
 import { DEMO_MODE } from '@/lib/config';
+import { rememberNoticeLink } from '@/lib/noticeLink';
 import styles from '@/styles/Login.module.css';
 
 /** Messages for the `?error=` codes the proxy and the auth callback redirect with. */
@@ -21,6 +22,8 @@ export function LoginScreen({ errorCode }: { errorCode?: string }) {
     errorCode ? (ERROR_MESSAGES[errorCode] ?? ERROR_MESSAGES.authentication_failed) : '',
   );
   const [pending, setPending] = useState(false);
+  // Came from an email alert's link while signed out: open it after sign-in.
+  useEffect(() => rememberNoticeLink(window.location.search), []);
 
   /** Starts the Supabase OAuth redirect; Supabase returns to /auth/callback with a code. */
   async function signIn() {

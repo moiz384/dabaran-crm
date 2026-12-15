@@ -10,9 +10,10 @@
  *
  * Page bodies live in src/components/pages/, modals in src/components/forms/.
  */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { canManageStaff } from '@dabaran/shared';
 import { useCRM } from '@/lib/useCRM';
+import { takeNoticeLink } from '@/lib/noticeLink';
 import {
   activeNoticesFor,
   findClient,
@@ -62,6 +63,18 @@ export default function CRMApp() {
 
   const { state, actorId } = store;
   const actor = findMember(state, actorId) || state.members[0];
+
+  // "Open in the CRM" links in email alerts: /?notice=<id> opens what the notification is about.
+  const linkHandled = useRef(false);
+  useEffect(() => {
+    if (linkHandled.current || store.loading) return;
+    linkHandled.current = true;
+    const id = takeNoticeLink();
+    if (!id) return;
+    const notice = state.notices.find(n => n.id === id);
+    if (notice) nav.openNotice(notice);
+    else nav.goto('notifications');
+  }, [store.loading, state.notices, nav]);
 
   if (store.loading || !actor) {
     return <LoadingScreen loading={store.loading} error={store.error} />;
@@ -208,6 +221,7 @@ export default function CRMApp() {
             actor={actor}
             onUploadAvatar={store.uploadAvatarAction}
             onRemoveAvatar={store.removeAvatarAction}
+            onEmailAlerts={store.setEmailAlertsAction}
             onError={store.setError}
             onViewRoles={() => nav.goto('roles')}
             onManageStaff={() => nav.goto('people')}

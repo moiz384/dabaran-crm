@@ -85,6 +85,41 @@ test('tasks record requester and purpose, report duplicates, and track real star
   assert.ok(state.tasks[0].startedAt);
   assert.equal(state.activities.filter(x => x.taskId === first.task.id).length, 3);
 });
+test('a status change tells the assignee, creator and PM, not whoever changed it', () => {
+  // Senior creates the project with Manager as PM, then a task for Production.
+  let state = d.createProject(fixture(), 's', {
+    name: 'Website',
+    clientId: 'c',
+    category: 'Development',
+    pmId: 'm',
+  }).state;
+  const created = d.createTask(state, 's', {
+    title: 'Hero banner',
+    projectId: state.projects[0].id,
+    assigneeId: 'p',
+  });
+  const updates = (st: typeof state) =>
+    st.notices.filter(n => n.type === 'task_updated' && !n.resolvedAt);
+  state = d.addTaskActivity(created.state, 'p', created.task.id, '', 'in_progress');
+  assert.deepEqual(
+    updates(state)
+      .map(n => n.recipientId)
+      .sort(),
+    ['m', 's'],
+  );
+  assert.equal(
+    updates(state)[0].message,
+    'Production moved "Hero banner" from To do to In progress.',
+  );
+  // Completed before anyone read it: the earlier alerts are replaced.
+  state = d.addTaskActivity(state, 'p', created.task.id, '', 'completed');
+  assert.equal(updates(state).length, 2);
+  assert.ok(updates(state).every(n => n.title === 'Task completed'));
+  // A comment alone doesn't notify anyone.
+  const before = state.notices.length;
+  state = d.addTaskActivity(state, 'p', created.task.id, 'Uploaded the files');
+  assert.equal(state.notices.length, before);
+});
 test('no payment event is processed twice, renewals attach to a project', () => {
   let state = d.createProject(fixture(), 'm', {
     name: 'Email',

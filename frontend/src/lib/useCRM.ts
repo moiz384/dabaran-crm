@@ -185,6 +185,9 @@ export function useCRM() {
 
     removeAvatarAction: () => run(() => api.removeAvatar(), 'Profile photo removed'),
 
+    setEmailAlertsAction: (on: boolean) =>
+      run(() => api.setEmailAlerts(on), on ? 'Email alerts turned on' : 'Email alerts turned off'),
+
     addClientAction: (legalName: string, brandName: string, summary: string) =>
       run(
         async () => (await api.createClient({ legalName, brandName, summary })).client,

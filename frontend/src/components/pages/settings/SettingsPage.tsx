@@ -10,6 +10,7 @@ export function SettingsPage({
   actor,
   onUploadAvatar,
   onRemoveAvatar,
+  onEmailAlerts,
   onError,
   onViewRoles,
   onManageStaff,
@@ -17,6 +18,7 @@ export function SettingsPage({
   actor: Member;
   onUploadAvatar: (photo: Blob) => Promise<unknown>;
   onRemoveAvatar: () => Promise<unknown>;
+  onEmailAlerts: (on: boolean) => Promise<unknown>;
   onError: (message: string) => void;
   onViewRoles: () => void;
   onManageStaff: () => void;
@@ -55,6 +57,7 @@ export function SettingsPage({
               ['Access', 'All company projects and budgets'],
             ]}
           />
+          <EmailAlerts on={actor.emailAlerts !== false} onChange={onEmailAlerts} />
         </Card>
 
         <Card>
@@ -72,6 +75,43 @@ export function SettingsPage({
         </Card>
       </div>
     </>
+  );
+}
+
+/** Your own switch for notification emails (they arrive in your Gmail inbox). */
+function EmailAlerts({
+  on,
+  onChange,
+}: {
+  on: boolean;
+  onChange: (on: boolean) => Promise<unknown>;
+}) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className={styles.alertSetting}>
+      <div>
+        <strong id="email-alerts-label">Email me my notifications</strong>
+        <small>
+          Tasks, projects and emails assigned to you, status changes on tasks you&apos;re part of,
+          and projects needing a PM also arrive in your Gmail inbox within a few minutes, unless
+          you&apos;ve already read them here.
+        </small>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-labelledby="email-alerts-label"
+        disabled={busy}
+        className={`${styles.switch} ${on ? styles.switchOn : ''}`}
+        onClick={() => {
+          setBusy(true);
+          void onChange(!on).finally(() => setBusy(false));
+        }}
+      >
+        <span />
+      </button>
+    </div>
   );
 }
 

@@ -60,6 +60,7 @@ const toMember = (r: Row): Member => ({
   jobTitle: r.job_title || undefined,
   managedByGoogle: r.managed_by_google === true,
   avatarUrl: r.avatar_url ?? null,
+  emailAlerts: r.email_alerts !== false,
 });
 
 /** Supabase Storage bucket for profile photos; each user owns the folder named by their id. */
@@ -640,6 +641,10 @@ export class SupabaseRepository implements CRMRepository {
     }
     await this.deleteOwnPhotos(path);
     return avatarUrl;
+  }
+
+  async setEmailAlerts(on: boolean): Promise<void> {
+    check(await this.db.rpc('set_my_email_alerts', { p_on: on }));
   }
 
   async removeAvatar(): Promise<void> {

@@ -4,6 +4,7 @@ import type { AppConfig } from '../config';
 import type { GoogleAuth } from '../google/auth';
 import { hasBeenSynced, serviceDb, syncDirectory } from '../google/directorySync';
 import { ensureStaffMailboxes, runMailSync } from '../google/mailSync';
+import { deliverNotificationEmails } from '../google/notificationEmails';
 import { HttpError } from '../http/errors';
 import { vercelOidcToken } from './google';
 import { BUDGET, mailContext } from './mail';
@@ -70,6 +71,17 @@ export function cronRoutes(config: AppConfig, auth: GoogleAuth | null) {
     await ensureStaffMailboxes(ctx.db, config.googleDirectoryAdmins);
     const { remaining } = await runMailSync(ctx);
     res.json({ remaining });
+  });
+
+  /**
+   * GET /api/cron/notification-emails — every 5 minutes: one email per person, in their own
+   * Gmail inbox, listing new notifications they haven't read in the CRM.
+   */
+  router.get('/cron/notification-emails', async (req, res) => {
+    requireCron(req.header('authorization'));
+    const ctx = mailContext(config, auth, req, BUDGET.cron);
+    if (!ctx) throw new HttpError(503, 'The Google connection is not configured');
+    res.json(await deliverNotificationEmails(ctx, config.appUrl));
   });
 
   return router;

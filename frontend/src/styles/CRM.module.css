@@ -4308,3 +4308,76 @@
 .projectMailFilters select {
   min-height: 41px;
 }
+
+/* ── Settings: email alerts switch ── */
+.alertSetting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid #eef1f6;
+}
+
+.alertSetting strong {
+  display: block;
+  font-size: 13px;
+  color: #1c2840;
+}
+
+.alertSetting small {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #7c889c;
+}
+
+.switch {
+  flex: none;
+  position: relative;
+  width: 42px;
+  height: 24px;
+  padding: 0 !important;
+  border-radius: 999px !important;
+  background: #cfd6e2 !important;
+  transition: background 0.15s;
+}
+
+.switch span {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(28, 40, 64, 0.25);
+  transition: transform 0.15s;
+}
+
+.switch:hover {
+  background: #bcc5d4 !important;
+}
+
+.switchOn,
+.switchOn:hover {
+  background: #6655e8 !important;
+}
+
+.switchOn span {
+  transform: translateX(18px);
+}
+
+.switch:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch,
+  .switch span {
+    transition: none;
+  }
+}

@@ -4,8 +4,10 @@ import {
   AVATAR_MAX_BYTES,
   type AvatarContentType,
   type AvatarResponse,
+  type EmailAlertsRequest,
 } from '@dabaran/shared';
 import { repo } from '../http/auth';
+import { asBody, optionalBoolean } from '../http/body';
 import { HttpError } from '../http/errors';
 
 /** The signed-in member's own profile. */
@@ -38,6 +40,15 @@ profileRoutes.put(
 profileRoutes.delete('/me/avatar', async (_req, res) => {
   await repo(res).removeAvatar();
   const body: AvatarResponse = { avatarUrl: null };
+  res.json(body);
+});
+
+/** PUT /api/me/email-alerts — { emailAlerts: true | false }. */
+profileRoutes.put('/me/email-alerts', async (req, res) => {
+  const on = optionalBoolean(asBody(req.body), 'emailAlerts');
+  if (on === undefined) throw new HttpError(400, '"emailAlerts" must be true or false');
+  await repo(res).setEmailAlerts(on);
+  const body: EmailAlertsRequest = { emailAlerts: on };
   res.json(body);
 });
 

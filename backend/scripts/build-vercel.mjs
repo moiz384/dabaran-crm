@@ -55,6 +55,7 @@ await write(`${OUTPUT}/config.json`, {
   crons: [
     { path: '/api/cron/directory-sync', schedule: '0 * * * *' },
     { path: '/api/cron/mail-sync', schedule: '*/5 * * * *' },
+    { path: '/api/cron/notification-emails', schedule: '*/5 * * * *' },
   ],
 });
 
