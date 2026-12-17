@@ -76,12 +76,16 @@ export function PeoplePage({
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [people, query, role, status, department]);
 
-  const active = (people ?? []).filter(p => p.status === 'active');
   const current = (people ?? []).filter(p => p.status !== 'deactivated');
+  // The departments people actually have (Google's wording for those not signed in yet).
+  const departments = [
+    ...new Set((people ?? []).map(p => p.department).filter((d): d is string => Boolean(d))),
+  ].sort((a, b) => a.localeCompare(b));
   const deactivated = (people ?? []).length - current.length;
   const counts = [
     { label: 'Total staff', value: current.length },
-    ...ROLES.map(r => ({ label: ROLE_LABEL[r], value: active.filter(p => p.role === r).length })),
+    // Same people as the list: signed in or not yet, never deactivated.
+    ...ROLES.map(r => ({ label: ROLE_LABEL[r], value: current.filter(p => p.role === r).length })),
   ];
 
   return (
@@ -149,7 +153,7 @@ export function PeoplePage({
           onChange={e => setDepartment(e.target.value)}
         >
           <option value="all">Department: All</option>
-          {STAFF_DEPARTMENTS.map(d => (
+          {departments.map(d => (
             <option key={d}>{d}</option>
           ))}
           <option value="none">Not set</option>
