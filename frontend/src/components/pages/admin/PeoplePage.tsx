@@ -50,7 +50,8 @@ export function PeoplePage({
   const [syncing, setSyncing] = useState(false);
   const [query, setQuery] = useState('');
   const [role, setRole] = useState('all');
-  const [status, setStatus] = useState('all');
+  // Deactivated accounts (suspended in Google, or in no CRM group) are hidden unless asked for.
+  const [status, setStatus] = useState<'current' | StaffStatus>('current');
   const [department, setDepartment] = useState('all');
   const [managing, setManaging] = useState<StaffRecord | null>(null);
   const [adding, setAdding] = useState(false);
@@ -70,14 +71,16 @@ export function PeoplePage({
     return (people ?? [])
       .filter(p => !q || [p.name, p.email, p.jobTitle].some(v => v?.toLowerCase().includes(q)))
       .filter(p => role === 'all' || (p.role ?? 'none') === role)
-      .filter(p => status === 'all' || p.status === status)
+      .filter(p => (status === 'current' ? p.status !== 'deactivated' : p.status === status))
       .filter(p => department === 'all' || (p.department ?? 'none') === department)
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [people, query, role, status, department]);
 
   const active = (people ?? []).filter(p => p.status === 'active');
+  const current = (people ?? []).filter(p => p.status !== 'deactivated');
+  const deactivated = (people ?? []).length - current.length;
   const counts = [
-    { label: 'Total staff', value: (people ?? []).length },
+    { label: 'Total staff', value: current.length },
     ...ROLES.map(r => ({ label: ROLE_LABEL[r], value: active.filter(p => p.role === r).length })),
   ];
 
@@ -133,14 +136,12 @@ export function PeoplePage({
         <select
           aria-label="Filter by status"
           value={status}
-          onChange={e => setStatus(e.target.value)}
+          onChange={e => setStatus(e.target.value as 'current' | StaffStatus)}
         >
-          <option value="all">Status: All</option>
-          {(Object.keys(STAFF_STATUS_LABEL) as StaffStatus[]).map(s => (
-            <option key={s} value={s}>
-              {STAFF_STATUS_LABEL[s]}
-            </option>
-          ))}
+          <option value="current">Status: Current staff</option>
+          <option value="active">{STAFF_STATUS_LABEL.active}</option>
+          <option value="not_signed_in">{STAFF_STATUS_LABEL.not_signed_in}</option>
+          <option value="deactivated">Deactivated accounts only</option>
         </select>
         <select
           aria-label="Filter by department"
@@ -211,7 +212,14 @@ export function PeoplePage({
         {!people && <p className={styles.tableNote}>Loading staff…</p>}
         {people && (
           <p className={styles.tableNote}>
-            Showing {rows.length} of {people.length} staff ·{' '}
+            Showing {rows.length} of {current.length} staff
+            {status !== 'deactivated' && deactivated > 0 && (
+              <>
+                {' '}
+                ({deactivated} deactivated account{deactivated === 1 ? '' : 's'} hidden)
+              </>
+            )}{' '}
+            ·{' '}
             {lastSync
               ? `Last synced from Google Workspace ${syncedAt(lastSync)} (hourly)`
               : 'Not synced from Google Workspace yet'}
