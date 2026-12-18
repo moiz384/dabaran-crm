@@ -3,6 +3,7 @@
  * Business rules (who may do what, how records change) live in ./domain.ts;
  * this file only answers "what should the UI show?".
  */
+import { formatDate } from './format';
 import {
   ROLE_LABEL,
   dueState,
@@ -83,4 +84,14 @@ export function resolveActivePM(
   }
   if (actor.role === 'pm') return actor.id;
   return projectManagers(state)[0]?.id || null;
+}
+
+/** "Ayra Khan · 18 Dec 2026" for a record's last edit, or "Not edited yet". */
+export function lastEdited(
+  state: CRMState,
+  record: { updatedBy?: string | null; updatedAt?: string | null },
+): string {
+  if (!record.updatedAt) return 'Not edited yet';
+  const who = findMember(state, record.updatedBy ?? null)?.name ?? 'A former teammate';
+  return `${who} · ${formatDate(record.updatedAt)}`;
 }

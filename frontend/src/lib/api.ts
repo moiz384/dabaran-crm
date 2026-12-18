@@ -10,6 +10,7 @@ import {
   type AuditResponse,
   type AvatarResponse,
   type ClientInput,
+  type ClientUpdate,
   type ComposeInput,
   type CreateClientResponse,
   type CreateProjectResponse,
@@ -26,10 +27,12 @@ import {
   type OkResponse,
   type PeopleResponse,
   type ProjectInput,
+  type ProjectUpdate,
   type ReplyInput,
   type TaskActivityRequest,
   type TagColor,
   type TaskInput,
+  type TaskUpdate,
   type ThreadAction,
   type ThreadResponse,
   type UpdateMemberResponse,
@@ -107,6 +110,18 @@ export function createApiClient(getDemoPersona: () => string) {
       request<OkResponse>('POST', `/tasks/${encodeURIComponent(taskId)}/activity`, activity),
 
     createClient: (input: ClientInput) => request<CreateClientResponse>('POST', '/clients', input),
+
+    /** Send only what changes. */
+    updateProject: (projectId: string, changes: ProjectUpdate) =>
+      request<CreateProjectResponse>(
+        'PATCH',
+        `/projects/${encodeURIComponent(projectId)}`,
+        changes,
+      ),
+    updateTask: (taskId: string, changes: TaskUpdate) =>
+      request<CreateTaskResponse>('PATCH', `/tasks/${encodeURIComponent(taskId)}`, changes),
+    updateClient: (clientId: string, changes: ClientUpdate) =>
+      request<CreateClientResponse>('PATCH', `/clients/${encodeURIComponent(clientId)}`, changes),
 
     markAllNotificationsRead: () => request<OkResponse>('POST', '/notifications/read-all'),
 

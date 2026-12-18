@@ -1,9 +1,17 @@
-import { ChevronRight } from 'lucide-react';
-import { canAssignPendingPM, type CRMState, type Member, type Project } from '@dabaran/shared';
+import { useState } from 'react';
+import { ChevronRight, Pencil } from 'lucide-react';
+import {
+  canAssignPendingPM,
+  type CRMState,
+  type Member,
+  type Project,
+  type ProjectUpdate,
+} from '@dabaran/shared';
 import { formatCurrency, formatDate } from '@/lib/format';
 import {
   findClient,
   findMember,
+  lastEdited,
   projectStatusLabel,
   projectTitle,
   taskStatusLabel,
@@ -20,6 +28,7 @@ import {
   Stat,
 } from '@/components/ui';
 import type { CRMController } from '@/lib/useCRM';
+import { EditProjectModal } from '@/components/forms/EditRecordModals';
 import { ProjectEmails } from './ProjectEmails';
 import styles from '@/styles/CRM.module.css';
 
@@ -31,6 +40,7 @@ export function ProjectDetailPage({
   onBack,
   onTask,
   onAssign,
+  onEdit,
   inbox,
 }: {
   state: CRMState;
@@ -39,6 +49,7 @@ export function ProjectDetailPage({
   onBack: () => void;
   onTask: (id: string) => void;
   onAssign: () => void;
+  onEdit: (changes: ProjectUpdate) => Promise<unknown>;
   inbox: CRMController['inbox'];
 }) {
   const tasks = state.tasks.filter(t => t.projectId === project.id);
@@ -46,6 +57,7 @@ export function ProjectDetailPage({
   const payments = state.payments.filter(p => p.projectId === project.id);
   const totalPaid = payments.reduce((sum, p) => sum + p.amount, 0);
   const needsPM = project.pmId === null && canAssignPendingPM(actor.role);
+  const [editing, setEditing] = useState(false);
 
   return (
     <>
@@ -54,11 +66,16 @@ export function ProjectDetailPage({
         title={projectTitle(state, project)}
         sub={`${project.category} · Received ${formatDate(project.receivedAt)} · Company-wide project`}
         action={
-          needsPM ? (
-            <Button onClick={onAssign}>Assign Project Manager</Button>
-          ) : (
-            <Pill kind={projectStatusLabel(project)}>{projectStatusLabel(project)}</Pill>
-          )
+          <div className={styles.headingActions}>
+            {needsPM ? (
+              <Button onClick={onAssign}>Assign Project Manager</Button>
+            ) : (
+              <Pill kind={projectStatusLabel(project)}>{projectStatusLabel(project)}</Pill>
+            )}
+            <Button secondary onClick={() => setEditing(true)}>
+              <Pencil size={15} /> Edit project
+            </Button>
+          </div>
         }
       />
 
@@ -120,6 +137,7 @@ export function ProjectDetailPage({
               ['Actually started', formatDate(project.startedAt)],
               ['Due', formatDate(project.dueDate)],
               ['Created by', findMember(state, project.createdBy)?.name],
+              ['Last edited', lastEdited(state, project)],
             ]}
           />
         </Card>
@@ -133,6 +151,16 @@ export function ProjectDetailPage({
       )}
 
       <ProjectEmails state={state} actor={actor} project={project} inbox={inbox} />
+
+      {editing && (
+        <EditProjectModal
+          state={state}
+          actor={actor}
+          project={project}
+          onClose={() => setEditing(false)}
+          onSave={onEdit}
+        />
+      )}
     </>
   );
 }

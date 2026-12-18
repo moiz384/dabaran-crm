@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import type { Client, CRMState } from '@dabaran/shared';
+import { Pencil } from 'lucide-react';
+import { type Client, type ClientUpdate, type CRMState } from '@dabaran/shared';
+import { EditClientModal } from '@/components/forms/EditRecordModals';
 import { formatCurrency } from '@/lib/format';
-import { findMember, projectStatusLabel } from '@/lib/selectors';
+import { findMember, lastEdited, projectStatusLabel } from '@/lib/selectors';
 import { BackLink, Button, Card, DetailList, PageHeading, Pill } from '@/components/ui';
 import styles from '@/styles/CRM.module.css';
 
@@ -14,14 +16,17 @@ export function ClientDetailPage({
   onBack,
   onProject,
   onInbox,
+  onEdit,
 }: {
   state: CRMState;
   client: Client;
+  onEdit: (changes: ClientUpdate) => Promise<unknown>;
   onBack: () => void;
   onProject: (id: string) => void;
   onInbox: () => void;
 }) {
   const [tab, setTab] = useState<Tab>('overview');
+  const [editing, setEditing] = useState(false);
   const projects = state.projects.filter(p => p.clientId === client.id);
   const departments = [...new Set(projects.map(p => p.category))].join(', ');
   const totalBudget = projects.reduce((sum, p) => sum + (p.budgetUsd || 0), 0);
@@ -32,7 +37,15 @@ export function ClientDetailPage({
       <PageHeading
         title={client.legalName}
         sub={`Brand: ${client.brandName} · Company-wide client record`}
+        action={
+          <Button secondary onClick={() => setEditing(true)}>
+            <Pencil size={15} /> Edit client
+          </Button>
+        }
       />
+      {editing && (
+        <EditClientModal client={client} onClose={() => setEditing(false)} onSave={onEdit} />
+      )}
 
       <div className={styles.tabs}>
         <button
@@ -58,6 +71,7 @@ export function ClientDetailPage({
                 ['Legal name', client.legalName],
                 ['Brand name', client.brandName],
                 ['Projects', `${projects.length} linked`],
+                ['Last edited', lastEdited(state, client)],
                 ['Department coverage', departments || '—'],
                 ['Recorded budget', formatCurrency(totalBudget)],
               ]}

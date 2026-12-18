@@ -115,6 +115,7 @@ export default function CRMApp() {
             onBack={nav.closeProject}
             onTask={nav.openTask}
             onAssign={() => nav.openAssignModal(project.id)}
+            onEdit={changes => store.editProjectAction(project.id, changes)}
             inbox={store.inbox}
           />
         ) : (
@@ -136,6 +137,7 @@ export default function CRMApp() {
             actor={actor}
             task={task}
             onSaveUpdate={store.updateTaskAction}
+            onEdit={changes => store.editTaskAction(task.id, changes)}
             onBack={nav.closeTask}
           />
         ) : (
@@ -155,6 +157,7 @@ export default function CRMApp() {
           <ClientDetailPage
             state={state}
             client={client}
+            onEdit={changes => store.editClientAction(client.id, changes)}
             onBack={nav.closeClient}
             onProject={nav.openProject}
             onInbox={() => nav.goto('inbox')}

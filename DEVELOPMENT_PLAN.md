@@ -48,6 +48,7 @@
 
 - [x] Staff administration (People & Roles, role capabilities, audit log)
 - [x] Task board (Figma S04), Calendar and Reports
+- [x] Editing projects (incl. status; PM handover for Admins/Senior PMs), tasks (incl. reassigning) and clients, open to everyone with task history and "last edited by"
 - [ ] Fathom meeting imports and deterministic source linking
 - [x] Notifications by email: one alert per person in their own Gmail inbox every few minutes (unread only), on/off in Settings
 - [ ] Real-time notifications

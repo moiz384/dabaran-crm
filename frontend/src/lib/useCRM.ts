@@ -19,6 +19,9 @@ import {
   type TagColor,
   type ThreadAction,
   THREAD_ACTION_DONE,
+  type ProjectUpdate,
+  type TaskUpdate,
+  type ClientUpdate,
 } from '@dabaran/shared';
 import { ApiError, createApiClient } from './api';
 import { DEMO_MODE } from './config';
@@ -174,6 +177,13 @@ export function useCRM() {
 
     updateTaskAction: (taskId: string, comment: string, status?: TaskStatus) =>
       run(() => api.addTaskActivity(taskId, { message: comment, status }), 'Task activity saved'),
+
+    editProjectAction: (projectId: string, changes: ProjectUpdate) =>
+      run(async () => (await api.updateProject(projectId, changes)).project, 'Project updated'),
+    editTaskAction: (taskId: string, changes: TaskUpdate) =>
+      run(async () => (await api.updateTask(taskId, changes)).task, 'Task updated'),
+    editClientAction: (clientId: string, changes: ClientUpdate) =>
+      run(async () => (await api.updateClient(clientId, changes)).client, 'Client updated'),
 
     markReadAction: () => run(() => api.markAllNotificationsRead()),
 

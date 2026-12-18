@@ -1,5 +1,12 @@
 /** Option lists for <select> menus, kept in one place so labels stay consistent. */
-import type { Priority, TaskStatus } from '@dabaran/shared';
+import type { Priority, ProjectStatus, TaskStatus } from '@dabaran/shared';
+
+export const PROJECT_STATUS_OPTIONS: { value: ProjectStatus; label: string }[] = [
+  { value: 'planning', label: 'Planning' },
+  { value: 'in_progress', label: 'In progress' },
+  { value: 'on_hold', label: 'On hold' },
+  { value: 'completed', label: 'Completed' },
+];
 
 export const TASK_STATUS_OPTIONS: { value: TaskStatus; label: string }[] = [
   { value: 'todo', label: 'To do' },

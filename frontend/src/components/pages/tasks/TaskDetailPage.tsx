@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
-import { Send } from 'lucide-react';
+import { Pencil, Send } from 'lucide-react';
 import {
   formatStatus,
+  type TaskUpdate,
   type CRMState,
   type Member,
   type Task,
@@ -11,7 +12,17 @@ import { formatDate } from '@/lib/format';
 import { TASK_STATUS_OPTIONS } from '@/lib/options';
 import { findMember, findProject, taskStatusLabel } from '@/lib/selectors';
 import type { CRMController } from '@/lib/useCRM';
-import { Avatar, BackLink, Card, CardHeader, DetailList, PageHeading, Pill } from '@/components/ui';
+import {
+  Avatar,
+  BackLink,
+  Button,
+  Card,
+  CardHeader,
+  DetailList,
+  PageHeading,
+  Pill,
+} from '@/components/ui';
+import { EditTaskModal } from '@/components/forms/EditRecordModals';
 import styles from '@/styles/CRM.module.css';
 
 /** One task: purpose, description, activity feed with comment/status form, and info panel (Figma W16). */
@@ -20,20 +31,18 @@ export function TaskDetailPage({
   actor,
   task,
   onSaveUpdate,
+  onEdit,
   onBack,
 }: {
   state: CRMState;
   actor: Member;
   task: Task;
   onSaveUpdate: CRMController['updateTaskAction'];
+  onEdit: (changes: TaskUpdate) => Promise<unknown>;
   onBack: () => void;
 }) {
-  // Admin, Senior PM, the assignee and the creator may change status; anyone may comment.
-  const canChangeStatus =
-    actor.role === 'admin' ||
-    actor.role === 'senior_pm' ||
-    task.assigneeId === actor.id ||
-    task.createdBy === actor.id;
+  // Everyone can change status and details; every change is in the task's history.
+  const [editing, setEditing] = useState(false);
 
   const [note, setNote] = useState('');
   const [status, setStatus] = useState<TaskStatus>(task.status);
@@ -55,8 +64,24 @@ export function TaskDetailPage({
       <PageHeading
         title={task.title}
         sub={`${projectName || 'Project'} · Requested by ${task.requestedBy || 'Not specified'}`}
-        action={<Pill kind={taskStatusLabel(task)}>{taskStatusLabel(task)}</Pill>}
+        action={
+          <div className={styles.headingActions}>
+            <Pill kind={taskStatusLabel(task)}>{taskStatusLabel(task)}</Pill>
+            <Button secondary onClick={() => setEditing(true)}>
+              <Pencil size={15} /> Edit task
+            </Button>
+          </div>
+        }
       />
+      {editing && (
+        <EditTaskModal
+          state={state}
+          actor={actor}
+          task={task}
+          onClose={() => setEditing(false)}
+          onSave={onEdit}
+        />
+      )}
 
       <div className={styles.dashboardColumns}>
         {/* ── Left: overview + activity ── */}
@@ -102,18 +127,16 @@ export function TaskDetailPage({
           </div>
 
           <form onSubmit={save} className={styles.commentForm}>
-            {canChangeStatus && (
-              <label className={styles.fieldLabel}>
-                Update status
-                <select value={status} onChange={e => setStatus(e.target.value as TaskStatus)}>
-                  {TASK_STATUS_OPTIONS.map(o => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
+            <label className={styles.fieldLabel}>
+              Update status
+              <select value={status} onChange={e => setStatus(e.target.value as TaskStatus)}>
+                {TASK_STATUS_OPTIONS.map(o => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
             <label className={styles.fieldLabel}>
               Comment or progress note
               <textarea

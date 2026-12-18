@@ -10,8 +10,15 @@ import { HttpError } from '../http/errors';
 import { sanitizeReceivedHtml } from '../mail/sanitize';
 import {
   canManageStaff,
+  canReassignProjectPM,
   canSelectPM,
   htmlToText,
+  validateClientUpdate,
+  validateProjectUpdate,
+  validateTaskUpdate,
+  type ClientUpdate,
+  type ProjectUpdate,
+  type TaskUpdate,
   validateClientInput,
   validateMemberUpdate,
   validateProjectInput,
@@ -76,6 +83,9 @@ const toClient = (r: Row): Client => ({
   legalName: r.legal_name,
   brandName: r.brand_name,
   summary: r.summary,
+  createdBy: r.created_by ?? null,
+  updatedBy: r.updated_by ?? null,
+  updatedAt: r.updated_at ?? null,
 });
 
 const toProject = (r: Row): Project => ({
@@ -96,6 +106,8 @@ const toProject = (r: Row): Project => ({
   assignedAt: r.assigned_at,
   source: r.source,
   portalPaymentId: r.portal_payment_id,
+  updatedBy: r.updated_by ?? null,
+  updatedAt: r.updated_at ?? null,
 });
 
 const toTask = (r: Row): Task => ({
@@ -367,6 +379,93 @@ export class SupabaseRepository implements CRMRepository {
         .single(),
     );
     return toClient(row);
+  }
+
+  private async actorMember(): Promise<Member> {
+    const row = check(
+      await this.db.from('profiles').select('*').eq('id', this.actorId).single(),
+    ) as Row;
+    return toMember(row);
+  }
+
+  /** The row after an update; an empty result means the row policies refused it. */
+  private updated(rows: Row[] | null, what: string): Row {
+    if (!rows?.length) throw new HttpError(403, `You can't edit this ${what}`);
+    return rows[0];
+  }
+
+  async updateProject(projectId: string, changes: ProjectUpdate): Promise<Project> {
+    const [actor, found] = await Promise.all([
+      this.actorMember(),
+      this.db.from('projects').select('*').eq('id', projectId).maybeSingle(),
+    ]);
+    const row = check(found) as Row | null;
+    if (!row) throw new HttpError(404, 'Project not found');
+    const project = toProject(row);
+    validateProjectUpdate(project, changes);
+    const { pmId, ...rest } = changes;
+    if (pmId !== undefined && pmId !== project.pmId) {
+      if (!canReassignProjectPM(actor.role)) {
+        throw new HttpError(403, "Only Admins and Senior PMs can change a project's PM");
+      }
+      // Locks the project, notifies the new PM and is audited.
+      check(await this.db.rpc('reassign_project_pm', { p_project_id: projectId, p_pm_id: pmId }));
+    }
+    const update: Row = {};
+    if (rest.name !== undefined) update.name = rest.name.trim();
+    if (rest.category !== undefined) update.category = rest.category;
+    if (rest.description !== undefined) update.description = rest.description;
+    if (rest.budgetUsd !== undefined) update.budget_usd = rest.budgetUsd;
+    if (rest.status !== undefined) update.status = rest.status;
+    if (rest.plannedStart !== undefined) update.planned_start = rest.plannedStart;
+    if (rest.dueDate !== undefined) update.due_date = rest.dueDate;
+    if (!Object.keys(update).length) {
+      return toProject(
+        check(await this.db.from('projects').select('*').eq('id', projectId).single()) as Row,
+      );
+    }
+    const rows = check(
+      await this.db.from('projects').update(update).eq('id', projectId).select(),
+    ) as Row[];
+    return toProject(this.updated(rows, 'project'));
+  }
+
+  async updateTask(taskId: string, changes: TaskUpdate): Promise<Task> {
+    const row = check(
+      await this.db.from('tasks').select('*').eq('id', taskId).maybeSingle(),
+    ) as Row | null;
+    if (!row) throw new HttpError(404, 'Task not found');
+    const task = toTask(row);
+    validateTaskUpdate(task, changes);
+    const update: Row = {};
+    if (changes.title !== undefined) update.title = changes.title.trim();
+    if (changes.description !== undefined) update.description = changes.description;
+    if (changes.requestedBy !== undefined) update.requested_by = changes.requestedBy;
+    if (changes.purpose !== undefined) update.purpose = changes.purpose;
+    if (changes.priority !== undefined) update.priority = changes.priority;
+    if (changes.plannedStart !== undefined) update.planned_start = changes.plannedStart;
+    if (changes.dueDate !== undefined) update.due_date = changes.dueDate;
+    if (changes.assigneeId !== undefined) update.assignee_id = changes.assigneeId;
+    const rows = check(
+      await this.db.from('tasks').update(update).eq('id', taskId).select(),
+    ) as Row[];
+    return toTask(this.updated(rows, 'task'));
+  }
+
+  async updateClient(clientId: string, changes: ClientUpdate): Promise<Client> {
+    const row = check(
+      await this.db.from('clients').select('*').eq('id', clientId).maybeSingle(),
+    ) as Row | null;
+    if (!row) throw new HttpError(404, 'Client not found');
+    validateClientUpdate(changes);
+    const update: Row = {};
+    if (changes.legalName !== undefined) update.legal_name = changes.legalName.trim();
+    if (changes.brandName !== undefined) update.brand_name = changes.brandName;
+    if (changes.summary !== undefined) update.summary = changes.summary;
+    const rows = check(
+      await this.db.from('clients').update(update).eq('id', clientId).select(),
+    ) as Row[];
+    return toClient(this.updated(rows, 'client'));
   }
 
   async markAllNotificationsRead(): Promise<void> {

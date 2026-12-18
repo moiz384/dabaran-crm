@@ -33,6 +33,37 @@ export function optionalNumber(body: Body, key: string): number | null {
   return value;
 }
 
+/** For PATCH bodies: undefined when the key is missing; a string otherwise (null not allowed). */
+export function patchString(body: Body, key: string): string | undefined {
+  if (!(key in body)) return undefined;
+  const value = body[key];
+  if (typeof value !== 'string') throw new HttpError(400, `"${key}" must be a string`);
+  return value;
+}
+
+/** For PATCH bodies: undefined when missing, null to clear, otherwise a string. */
+export function patchNullableString(body: Body, key: string): string | null | undefined {
+  if (!(key in body)) return undefined;
+  const value = body[key];
+  if (value === null) return null;
+  if (typeof value !== 'string') throw new HttpError(400, `"${key}" must be a string or null`);
+  return value;
+}
+
+/** For PATCH bodies: undefined when missing, null to clear, otherwise a number. */
+export function patchNullableNumber(body: Body, key: string): number | null | undefined {
+  if (!(key in body)) return undefined;
+  const value = body[key];
+  if (value === null) return null;
+  if (typeof value !== 'number') throw new HttpError(400, `"${key}" must be a number or null`);
+  return value;
+}
+
+/** Drops keys whose value is undefined (left out of a PATCH). */
+export function definedOnly<T extends object>(value: T): T {
+  return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T;
+}
+
 /** Accepts only one of the listed values. */
 export function optionalEnum<T extends string>(
   body: Body,

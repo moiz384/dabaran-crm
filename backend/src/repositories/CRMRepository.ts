@@ -4,6 +4,9 @@ import type {
   AvatarContentType,
   Client,
   ClientInput,
+  ClientUpdate,
+  ProjectUpdate,
+  TaskUpdate,
   ComposeInput,
   CRMState,
   InboxResponse,
@@ -54,6 +57,12 @@ export interface CRMRepository {
   addTaskActivity(taskId: string, message: string, status?: TaskStatus): Promise<void>;
 
   createClient(input: ClientInput): Promise<Client>;
+
+  /** Change a project's details/status, or hand it to another PM (`pmId`). */
+  updateProject(projectId: string, changes: ProjectUpdate): Promise<Project>;
+  /** Change a task's details, or give it to someone else (`assigneeId`). */
+  updateTask(taskId: string, changes: TaskUpdate): Promise<Task>;
+  updateClient(clientId: string, changes: ClientUpdate): Promise<Client>;
 
   markAllNotificationsRead(): Promise<void>;
 

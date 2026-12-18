@@ -46,6 +46,11 @@ export interface Client {
   legalName: string;
   brandName: string;
   summary: string;
+  /** Who added it. */
+  createdBy?: string | null;
+  /** Who last edited it, and when. */
+  updatedBy?: string | null;
+  updatedAt?: string | null;
 }
 export interface Project {
   id: string;
@@ -65,6 +70,9 @@ export interface Project {
   assignedAt: string | null;
   source: 'manual' | 'payment_portal';
   portalPaymentId: string | null;
+  /** Who last edited it, and when. */
+  updatedBy?: string | null;
+  updatedAt?: string | null;
 }
 export interface Task {
   id: string;
@@ -86,7 +94,8 @@ export interface Activity {
   id: string;
   taskId: string;
   actorId: string;
-  type: 'created' | 'comment' | 'status_changed';
+  /** `edited`: details changed (title, due date, assignee…), written by the database. */
+  type: 'created' | 'comment' | 'status_changed' | 'edited';
   message: string;
   createdAt: string;
 }
@@ -146,6 +155,38 @@ export interface ClientInput {
   brandName: string;
   summary: string;
 }
+
+/** Changes to a project; leave out what stays the same. Dates and budget: null clears them. */
+export interface ProjectUpdate {
+  name?: string;
+  category?: Department;
+  description?: string;
+  budgetUsd?: number | null;
+  status?: ProjectStatus;
+  plannedStart?: string | null;
+  dueDate?: string | null;
+  /** Hand the project to another PM (Admins and Senior PMs). */
+  pmId?: string;
+}
+
+/** Changes to a task; leave out what stays the same. Dates: null clears them. */
+export interface TaskUpdate {
+  title?: string;
+  description?: string;
+  requestedBy?: string;
+  purpose?: string;
+  priority?: Priority;
+  plannedStart?: string | null;
+  dueDate?: string | null;
+  assigneeId?: string;
+}
+
+/** Changes to a client; leave out what stays the same. */
+export interface ClientUpdate {
+  legalName?: string;
+  brandName?: string;
+  summary?: string;
+}
 export interface PaidEvent {
   externalId: string;
   clientId: string;
@@ -192,8 +233,26 @@ export const canCreateProject = (_role: Role) => true;
 export const canCreateTask = (_role: Role) => true;
 export const canSelectPM = (role: Role) => role !== 'production';
 export const canAssignPendingPM = (role: Role) => role === 'admin' || role === 'senior_pm';
-export const canChangeProjectStatus = canAssignPendingPM;
 export const canManageStaff = (role: Role) => role === 'admin';
+const isManagerRole = (role: Role) => role === 'admin' || role === 'senior_pm';
+
+/**
+ * Editing is open: every staff member can edit any project, task or client (0017_open_editing.sql).
+ * Accountability comes from the record (task history, "last edited by"), not restrictions. The one
+ * exception is handing a project to another PM, which is part of the PM assignment process.
+ */
+export const canReassignProjectPM = (role: Role) => isManagerRole(role);
+
+/** "15 Dec 2026", or "no date" (dates are YYYY-MM-DD). */
+export const dayLabel = (day: string | null | undefined) =>
+  day
+    ? new Date(`${day.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-GB', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        timeZone: 'UTC',
+      })
+    : 'no date';
 
 /**
  * The company's Google Workspace domains: the only accounts that may sign in.
@@ -229,7 +288,9 @@ export const ROLE_CAPABILITIES: { label: string; allowed: (role: Role) => boolea
   { label: 'Assign PM to unowned project', allowed: canAssignPendingPM },
   { label: 'Create and assign tasks', allowed: canCreateTask },
   { label: 'Update own task progress', allowed: () => true },
-  { label: 'Change project status', allowed: canChangeProjectStatus },
+  { label: 'Edit any project, task or client (every change is recorded)', allowed: () => true },
+  { label: 'Change task and project status', allowed: () => true },
+  { label: 'Hand a project to another PM', allowed: canReassignProjectPM },
   { label: 'Manage staff, integrations & audit log', allowed: canManageStaff },
 ];
 
@@ -495,6 +556,7 @@ export function createClient(
     legalName: input.legalName,
     brandName: input.brandName,
     summary: input.summary,
+    createdBy: actorId,
   };
   next.clients.unshift(client);
   return { state: next, client };
@@ -688,13 +750,6 @@ export function addTaskActivity(
   const next = clone(state);
   const task = next.tasks.find(x => x.id === taskId);
   if (!task) throw new Error('Task not found');
-  if (
-    status &&
-    task.assigneeId !== actorId &&
-    task.createdBy !== actorId &&
-    !['admin', 'senior_pm'].includes(actor.role)
-  )
-    throw new Error('Only the assignee, creator, or manager may change task status');
   if (!status && !message.trim()) throw new Error('Add a comment');
   if (status && task.status !== status) {
     const previous = task.status;
@@ -721,6 +776,183 @@ export function addTaskActivity(
     });
   return next;
 }
+export const PROJECT_STATUSES: ProjectStatus[] = [
+  'planning',
+  'in_progress',
+  'on_hold',
+  'completed',
+];
+const isDay = (v: string | null | undefined) => v == null || /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+/** Checks a project change against the project as it is (dates are compared after merging). */
+export function validateProjectUpdate(project: Project, changes: ProjectUpdate): void {
+  if (!Object.keys(changes).length) throw new Error('Nothing to update');
+  if (changes.name !== undefined && !changes.name.trim())
+    throw new Error('Project name is required');
+  if (changes.category !== undefined && !DEPARTMENTS.includes(changes.category))
+    throw new Error('Unknown department');
+  if (changes.status !== undefined && !PROJECT_STATUSES.includes(changes.status))
+    throw new Error('Unknown project status');
+  if (changes.budgetUsd != null && (!Number.isFinite(changes.budgetUsd) || changes.budgetUsd < 0))
+    throw new Error('Invalid budget');
+  if (!isDay(changes.plannedStart) || !isDay(changes.dueDate)) throw new Error('Invalid date');
+  const start = changes.plannedStart !== undefined ? changes.plannedStart : project.plannedStart;
+  const due = changes.dueDate !== undefined ? changes.dueDate : project.dueDate;
+  if (start && due && due < start) throw new Error('Due date must follow planned start');
+}
+
+export function validateTaskUpdate(task: Task, changes: TaskUpdate): void {
+  if (!Object.keys(changes).length) throw new Error('Nothing to update');
+  if (changes.title !== undefined && !changes.title.trim())
+    throw new Error('Task title is required');
+  if (changes.priority !== undefined && !PRIORITIES.includes(changes.priority))
+    throw new Error('Unknown priority');
+  if (!isDay(changes.plannedStart) || !isDay(changes.dueDate)) throw new Error('Invalid date');
+  const start = changes.plannedStart !== undefined ? changes.plannedStart : task.plannedStart;
+  const due = changes.dueDate !== undefined ? changes.dueDate : task.dueDate;
+  if (start && due && start > due) throw new Error('Due date must follow start date');
+}
+
+export function validateClientUpdate(changes: ClientUpdate): void {
+  if (!Object.keys(changes).length) throw new Error('Nothing to update');
+  if (changes.legalName !== undefined && !changes.legalName.trim())
+    throw new Error('Client legal name is required');
+}
+
+/** Same rules as 0016_edit_records.sql (used by the demo; the database enforces them live). */
+export function updateProject(
+  state: CRMState,
+  actorId: string,
+  projectId: string,
+  changes: ProjectUpdate,
+): CRMState {
+  const actor = who(state, actorId);
+  const next = clone(state);
+  const project = next.projects.find(p => p.id === projectId);
+  if (!project) throw new Error('Project not found');
+  validateProjectUpdate(project, changes);
+  const { pmId, ...rest } = changes;
+  if (pmId !== undefined && pmId !== project.pmId) {
+    if (!canReassignProjectPM(actor.role))
+      throw new Error("Only Admins and Senior PMs can change a project's PM");
+    if (!next.members.some(m => m.id === pmId && m.role === 'pm'))
+      throw new Error('Invalid project manager');
+    project.pmId = pmId;
+    project.assignedBy = actor.id;
+    project.assignedAt = nowIso();
+    for (const n of next.notices)
+      if (n.targetId === project.id && n.type === 'project_unassigned' && !n.resolvedAt)
+        n.resolvedAt = nowIso();
+    if (pmId !== actor.id)
+      notify(
+        next,
+        pmId,
+        'project_assigned',
+        'Project assigned to you',
+        'You are now responsible for the project.',
+        project.id,
+      );
+  }
+  Object.assign(project, {
+    ...rest,
+    ...(rest.name !== undefined ? { name: rest.name.trim() } : {}),
+    updatedBy: actor.id,
+    updatedAt: nowIso(),
+  });
+  if (rest.status === 'in_progress' && !project.startedAt) project.startedAt = nowIso();
+  return next;
+}
+
+/** Same rules and history lines as log_task_edit in 0016_edit_records.sql. */
+export function updateTask(
+  state: CRMState,
+  actorId: string,
+  taskId: string,
+  changes: TaskUpdate,
+): CRMState {
+  const actor = who(state, actorId);
+  const next = clone(state);
+  const task = next.tasks.find(t => t.id === taskId);
+  if (!task) throw new Error('Task not found');
+  validateTaskUpdate(task, changes);
+  const reassign = changes.assigneeId !== undefined && changes.assigneeId !== task.assigneeId;
+  if (reassign && !next.members.some(m => m.id === changes.assigneeId))
+    throw new Error('Unknown assignee');
+  const before = { ...task };
+  Object.assign(task, changes, changes.title !== undefined ? { title: changes.title.trim() } : {});
+
+  const said: string[] = [];
+  if (task.title !== before.title) said.push(`renamed it to "${task.title}"`);
+  if (task.assigneeId !== before.assigneeId) {
+    const name = next.members.find(m => m.id === task.assigneeId)?.name ?? 'someone';
+    said.push(`reassigned it to ${name}`);
+  }
+  if (task.dueDate !== before.dueDate) said.push(`moved the due date to ${dayLabel(task.dueDate)}`);
+  if (task.plannedStart !== before.plannedStart)
+    said.push(`set the planned start to ${dayLabel(task.plannedStart)}`);
+  if (task.priority !== before.priority)
+    said.push(`set the priority to ${formatStatus(task.priority)}`);
+  if (task.description !== before.description) said.push('updated the description');
+  if (task.requestedBy !== before.requestedBy || task.purpose !== before.purpose)
+    said.push('updated who asked for it and why');
+  if (!said.length) return next;
+
+  next.activities.unshift({
+    id: id(),
+    taskId,
+    actorId,
+    type: 'edited',
+    // Shown under the person's name, so it starts with the change itself.
+    message: `${said.join(', ').replace(/^./, c => c.toUpperCase())}.`,
+    createdAt: nowIso(),
+  });
+  if (task.assigneeId !== before.assigneeId) {
+    if (task.assigneeId !== actorId)
+      notify(next, task.assigneeId, 'task_assigned', 'New task assigned', task.title, task.id);
+    if (before.assigneeId !== actorId) {
+      const to = next.members.find(m => m.id === task.assigneeId)?.name ?? 'someone else';
+      notify(
+        next,
+        before.assigneeId,
+        'task_updated',
+        'Task reassigned',
+        `${actor.name} gave "${task.title}" to ${to}.`,
+        task.id,
+      );
+    }
+  } else if (task.dueDate !== before.dueDate && task.assigneeId !== actorId) {
+    notify(
+      next,
+      task.assigneeId,
+      'task_updated',
+      'Due date changed',
+      `${actor.name} moved the due date of "${task.title}" to ${dayLabel(task.dueDate)}.`,
+      task.id,
+    );
+  }
+  return next;
+}
+
+export function updateClient(
+  state: CRMState,
+  actorId: string,
+  clientId: string,
+  changes: ClientUpdate,
+): CRMState {
+  const actor = who(state, actorId);
+  const next = clone(state);
+  const client = next.clients.find(c => c.id === clientId);
+  if (!client) throw new Error('Client not found');
+  validateClientUpdate(changes);
+  Object.assign(
+    client,
+    changes,
+    changes.legalName !== undefined ? { legalName: changes.legalName.trim() } : {},
+    { updatedBy: actor.id, updatedAt: nowIso() },
+  );
+  return next;
+}
+
 export function markNotificationsRead(state: CRMState, actorId: string): CRMState {
   who(state, actorId);
   const next = clone(state);

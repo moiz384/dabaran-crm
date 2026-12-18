@@ -1,7 +1,7 @@
 import { Router } from 'express';
-import type { CreateClientResponse } from '@dabaran/shared';
+import type { ClientUpdate, CreateClientResponse } from '@dabaran/shared';
 import { repo } from '../http/auth';
-import { asBody, optionalString, requiredString } from '../http/body';
+import { asBody, definedOnly, optionalString, patchString, requiredString } from '../http/body';
 
 export const clientRoutes = Router();
 
@@ -16,4 +16,18 @@ clientRoutes.post('/clients', async (req, res) => {
     }),
   };
   res.status(201).json(response);
+});
+
+/** PATCH /api/clients/:clientId — Admins, Senior PMs and whoever added it. Send only what changes. */
+clientRoutes.patch('/clients/:clientId', async (req, res) => {
+  const body = asBody(req.body);
+  const changes: ClientUpdate = definedOnly({
+    legalName: patchString(body, 'legalName'),
+    brandName: patchString(body, 'brandName'),
+    summary: patchString(body, 'summary'),
+  });
+  const response: CreateClientResponse = {
+    client: await repo(res).updateClient(req.params.clientId, changes),
+  };
+  res.json(response);
 });

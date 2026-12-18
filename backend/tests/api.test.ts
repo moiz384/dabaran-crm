@@ -12,6 +12,7 @@ import {
   type AssignPMResponse,
   type AuditResponse,
   type AvatarResponse,
+  type CreateClientResponse,
   type CreateProjectResponse,
   type CreateTaskResponse,
   type ErrorResponse,
@@ -669,6 +670,83 @@ describe('demo mode API', () => {
       assert.doesNotMatch(clean, /onerror|javascript:|<iframe|<form|<input|<script/i);
       assert.equal(sanitizeComposedHtml('<h1 style="x">Big</h1><u>u</u>'), 'Big<u>u</u>');
     });
+  });
+
+  test('editing projects: open to everyone; only managers hand it to another PM', async () => {
+    await call('POST', '/api/demo/reset');
+    const patch = (user: string, body: unknown, id = 'project-1') =>
+      call<CreateProjectResponse & ErrorResponse>('PATCH', `/api/projects/${id}`, user, body);
+    const ok = await patch('pm-1', { status: 'on_hold', dueDate: '2027-01-31', budgetUsd: null });
+    assert.equal(ok.status, 200);
+    assert.equal(ok.body.project.status, 'on_hold');
+    assert.equal(ok.body.project.budgetUsd, null);
+    const byProduction = await patch('prod-1', { name: 'PPC Campaign 2027' });
+    assert.equal(byProduction.status, 200);
+    assert.equal(byProduction.body.project.updatedBy, 'prod-1');
+    assert.equal((await patch('pm-1', { pmId: 'pm-2' })).status, 403);
+    assert.equal((await patch('pm-1', {})).status, 400);
+    assert.equal((await patch('pm-1', { budgetUsd: 'lots' })).status, 400);
+    assert.equal((await patch('pm-1', { plannedStart: '2027-03-01' })).status, 400);
+    assert.equal((await patch('pm-1', { name: 'X' }, 'nope')).status, 404);
+    const moved = await patch('senior-1', { pmId: 'pm-2' });
+    assert.equal(moved.body.project.pmId, 'pm-2');
+    const ws = await call<WorkspaceResponse>('GET', '/api/workspace', 'pm-2');
+    assert.ok(
+      ws.body.state.notices.some(n => n.type === 'project_assigned' && n.targetId === 'project-1'),
+    );
+    const audit = await call<AuditResponse>('GET', '/api/admin/audit', 'admin-1');
+    assert.equal(audit.body.entries[0].action, 'pm_reassigned');
+    await call('POST', '/api/demo/reset');
+  });
+
+  test('editing tasks: anyone, including handing your own task to someone else', async () => {
+    await call('POST', '/api/demo/reset');
+    const patch = (user: string, body: unknown) =>
+      call<CreateTaskResponse & ErrorResponse>('PATCH', '/api/tasks/task-1', user, body);
+    const ok = await patch('prod-1', { dueDate: '2026-12-20', priority: 'high' });
+    assert.equal(ok.status, 200);
+    assert.equal(ok.body.task.dueDate, '2026-12-20');
+    let ws = await call<WorkspaceResponse>('GET', '/api/workspace', 'prod-1');
+    assert.match(
+      ws.body.state.activities.find(a => a.taskId === 'task-1' && a.type === 'edited')?.message ??
+        '',
+      /^Moved the due date to 20 Dec 2026, set the priority to High\.$/,
+    );
+    // Erika hands her own task to Taylor.
+    assert.equal((await patch('prod-1', { assigneeId: 'prod-2' })).status, 200);
+    ws = await call<WorkspaceResponse>('GET', '/api/workspace', 'prod-2');
+    assert.ok(
+      ws.body.state.notices.some(n => n.type === 'task_assigned' && n.targetId === 'task-1'),
+    );
+    // Someone else moves it back: Taylor is told it was given away.
+    assert.equal((await patch('pm-2', { assigneeId: 'prod-1' })).status, 200);
+    ws = await call<WorkspaceResponse>('GET', '/api/workspace', 'prod-2');
+    assert.ok(ws.body.state.notices.some(n => n.title === 'Task reassigned'));
+    assert.equal((await patch('pm-1', { title: '  ' })).status, 400);
+    assert.equal((await patch('pm-1', { priority: 'whenever' })).status, 400);
+    await call('POST', '/api/demo/reset');
+  });
+
+  test('editing clients: anyone, recorded as last edited by them', async () => {
+    await call('POST', '/api/demo/reset');
+    const patch = (user: string, body: unknown) =>
+      call<CreateClientResponse & ErrorResponse>('PATCH', '/api/clients/client-1', user, body);
+    const byProduction = await patch('prod-1', { brandName: 'Paramount Limousine' });
+    assert.equal(byProduction.status, 200);
+    assert.equal(byProduction.body.client.updatedBy, 'prod-1');
+    const ok = await patch('senior-1', { brandName: 'Paramount' });
+    assert.equal(ok.status, 200);
+    assert.equal(ok.body.client.brandName, 'Paramount');
+    assert.equal((await patch('senior-1', { legalName: '' })).status, 400);
+    const made = await call<CreateClientResponse>('POST', '/api/clients', 'prod-1', {
+      legalName: 'Beta LLC',
+    });
+    assert.equal(
+      (await call('PATCH', `/api/clients/${made.body.client.id}`, 'prod-1', { summary: 'New' }))
+        .status,
+      200,
+    );
+    await call('POST', '/api/demo/reset');
   });
 
   test("Admins can keep a person's Gmail out of the CRM", async () => {

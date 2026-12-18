@@ -9,6 +9,9 @@
  * | GET    | /api/workspace                         | –                    | WorkspaceResponse      |
  * | POST   | /api/projects                          | ProjectInput         | CreateProjectResponse  |
  * | POST   | /api/projects/:projectId/assign-pm     | AssignPMRequest      | AssignPMResponse       |
+ * | PATCH  | /api/projects/:projectId               | ProjectUpdate        | CreateProjectResponse  |
+ * | PATCH  | /api/tasks/:taskId                     | TaskUpdate           | CreateTaskResponse     |
+ * | PATCH  | /api/clients/:clientId                 | ClientUpdate         | CreateClientResponse   |
  * | POST   | /api/tasks                             | TaskInput            | CreateTaskResponse     |
  * | POST   | /api/tasks/:taskId/activity            | TaskActivityRequest  | OkResponse             |
  * | POST   | /api/clients                           | ClientInput          | CreateClientResponse   |

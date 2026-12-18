@@ -10,7 +10,13 @@ import {
   createProject,
   createTask,
   markNotificationsRead,
+  updateClient,
   updateMember,
+  updateProject,
+  updateTask,
+  type ClientUpdate,
+  type ProjectUpdate,
+  type TaskUpdate,
   AUDIT_ACTION_LABEL,
   canManageStaff,
   canReadThread,
@@ -131,6 +137,50 @@ export class DemoRepository implements CRMRepository {
 
   async addTaskActivity(taskId: string, message: string, status?: TaskStatus) {
     this.store.state = addTaskActivity(this.store.state, this.actorId, taskId, message, status);
+  }
+
+  async updateProject(projectId: string, changes: ProjectUpdate) {
+    const before = this.store.state.projects.find(p => p.id === projectId);
+    this.store.state = this.mapErrors(() =>
+      updateProject(this.store.state, this.actorId, projectId, changes),
+    );
+    const project = this.store.state.projects.find(p => p.id === projectId)!;
+    if (before && before.pmId !== project.pmId) {
+      this.audit(
+        before.pmId ? 'pm_reassigned' : 'pm_assigned',
+        this.projectLabel(projectId),
+        before.pmId
+          ? `${this.name(before.pmId)} → ${this.name(project.pmId)}`
+          : (this.name(project.pmId) ?? ''),
+      );
+    }
+    return project;
+  }
+
+  async updateTask(taskId: string, changes: TaskUpdate) {
+    this.store.state = this.mapErrors(() =>
+      updateTask(this.store.state, this.actorId, taskId, changes),
+    );
+    return this.store.state.tasks.find(t => t.id === taskId)!;
+  }
+
+  async updateClient(clientId: string, changes: ClientUpdate) {
+    this.store.state = this.mapErrors(() =>
+      updateClient(this.store.state, this.actorId, clientId, changes),
+    );
+    return this.store.state.clients.find(c => c.id === clientId)!;
+  }
+
+  /** Same statuses as live mode: missing → 404, not allowed → 403, bad input → 400. */
+  private mapErrors<T>(work: () => T): T {
+    try {
+      return work();
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      if (/not found/i.test(message)) throw new HttpError(404, message);
+      if (/^Only /i.test(message)) throw new HttpError(403, message);
+      throw e;
+    }
   }
 
   async createClient(input: ClientInput) {

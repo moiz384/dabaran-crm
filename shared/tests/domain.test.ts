@@ -218,3 +218,74 @@ test('only company Google Workspace accounts are allowed', () => {
     assert.equal(d.isCompanyEmail(no), false, String(no));
   assert.equal(d.emailDomain('A@DABARAN.COM'), 'dabaran.com');
 });
+test('editing a project: open to everyone; only managers hand it to another PM', () => {
+  let state = d.createProject(fixture(), 's', {
+    name: 'Website',
+    clientId: 'c',
+    category: 'Development',
+    pmId: 'm',
+  }).state;
+  const id = state.projects[0].id;
+  state = d.updateProject(state, 'p', id, { status: 'in_progress', dueDate: '2027-01-31' });
+  assert.equal(state.projects[0].status, 'in_progress');
+  assert.ok(state.projects[0].startedAt);
+  assert.equal(state.projects[0].updatedBy, 'p', 'last edited by Production');
+  assert.throws(() => d.updateProject(state, 'm', id, { pmId: 's' }), /Only Admins and Senior PMs/);
+  assert.throws(() => d.updateProject(state, 's', id, { pmId: 'p' }), /Invalid project manager/);
+  assert.throws(() => d.updateProject(state, 's', id, { name: '  ' }), /name is required/);
+  assert.throws(
+    () => d.updateProject(state, 's', id, { plannedStart: '2027-02-15' }),
+    /Due date must follow/,
+  );
+  assert.throws(() => d.updateProject(state, 's', id, {}), /Nothing to update/);
+});
+
+test('editing a task: anyone, with history; reassigning tells both people', () => {
+  let state = d.createProject(fixture(), 's', {
+    name: 'Website',
+    clientId: 'c',
+    category: 'Development',
+    pmId: 'm',
+  }).state;
+  const created = d.createTask(state, 's', {
+    title: 'Hero banner',
+    projectId: state.projects[0].id,
+    assigneeId: 'p',
+    dueDate: '2027-01-10',
+  });
+  const id = created.task.id;
+  state = d.updateTask(created.state, 'm', id, { dueDate: '2027-01-15', priority: 'high' });
+  assert.equal(
+    state.activities.find(a => a.type === 'edited')?.message,
+    'Moved the due date to 15 Jan 2027, set the priority to High.',
+  );
+  assert.equal(state.notices[0].recipientId, 'p');
+  assert.equal(state.notices[0].title, 'Due date changed');
+  // The assignee hands it on herself: only the new assignee is told.
+  let count = state.notices.length;
+  state = d.updateTask(state, 'p', id, { assigneeId: 'a' });
+  assert.equal(state.notices.length, count + 1);
+  assert.equal(state.notices[0].recipientId, 'a');
+  assert.equal(state.notices[0].type, 'task_assigned');
+  // Someone else moves it: the new and the previous assignee are both told.
+  count = state.notices.length;
+  state = d.updateTask(state, 's2', id, { assigneeId: 'p' });
+  assert.equal(state.notices.length, count + 2);
+  const taken = state.notices.find(n => n.title === 'Task reassigned');
+  assert.equal(taken?.recipientId, 'a');
+  assert.equal(taken?.message, 'Senior Two gave "Hero banner" to Production.');
+  state = d.addTaskActivity(state, 'm', id, '', 'in_progress');
+  assert.equal(state.tasks.find(t => t.id === id)?.status, 'in_progress');
+});
+
+test('editing a client: anyone, recorded as last edited by them', () => {
+  const made = d.createClient(fixture(), 'p', {
+    legalName: 'Beta LLC',
+    brandName: '',
+    summary: '',
+  });
+  let state = d.updateClient(made.state, 'm', made.client.id, { brandName: 'Beta' });
+  assert.equal(state.clients[0].brandName, 'Beta');
+  assert.equal(state.clients[0].updatedBy, 'm');
+  assert.throws(() => d.updateClient(state, 's', made.client.id, { legalName: ' ' }), /required/);
+});
