@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Plus, RefreshCw, Search } from 'lucide-react';
+import { MailX, Plus, RefreshCw, Search } from 'lucide-react';
 import {
   COMPANY_DOMAINS_TEXT,
   CRM_ROLE_GROUPS,
@@ -36,12 +36,14 @@ export function PeoplePage({
   actorId,
   loadPeople,
   onUpdateMember,
+  onMailImport,
   onViewPermissions,
   onSyncDirectory,
 }: {
   actorId: string;
   loadPeople: () => Promise<PeopleResponse | null>;
   onUpdateMember: (memberId: string, changes: MemberUpdate) => Promise<unknown>;
+  onMailImport: (email: string, on: boolean, name: string) => Promise<unknown>;
   onViewPermissions: () => void;
   onSyncDirectory: (apply: boolean) => Promise<DirectorySyncResponse | null>;
 }) {
@@ -190,6 +192,11 @@ export function PeoplePage({
                         <small className={styles.staffMeta}>
                           {[p.jobTitle, p.email].filter(Boolean).join(' · ') || '—'}
                         </small>
+                        {!p.mailImport && (
+                          <small className={styles.mailPrivate}>
+                            <MailX size={12} aria-hidden /> Gmail not imported
+                          </small>
+                        )}
                       </span>
                     </span>
                   </td>
@@ -236,6 +243,14 @@ export function PeoplePage({
           person={managing}
           isSelf={managing.id === actorId}
           onClose={() => setManaging(null)}
+          onMailImport={async on => {
+            if (!managing.email) return;
+            const done = await onMailImport(managing.email, on, managing.name);
+            if (!done) return;
+            const next = { ...managing, mailImport: on };
+            setManaging(next);
+            setPeople(list => list && list.map(x => (x.id === next.id ? next : x)));
+          }}
           onSave={async changes => {
             await onUpdateMember(managing.id, changes);
             setManaging(null);
@@ -264,11 +279,13 @@ function ManageModal({
   isSelf,
   onClose,
   onSave,
+  onMailImport,
 }: {
   person: StaffRecord;
   isSelf: boolean;
   onClose: () => void;
   onSave: (changes: MemberUpdate) => Promise<void>;
+  onMailImport: (on: boolean) => Promise<void>;
 }) {
   const [role, setRole] = useState<Role | ''>(person.role ?? '');
   const [department, setDepartment] = useState(person.department ?? '');
@@ -325,6 +342,9 @@ function ManageModal({
             ))}
           </select>
         </label>
+        {person.email && (
+          <MailImportSetting person={person} disabled={saving} onChange={onMailImport} />
+        )}
         <div className={styles.formActions}>
           <Button secondary onClick={onClose}>
             {locked ? 'Close' : 'Cancel'}
@@ -404,5 +424,57 @@ function AddTeammateModal({ synced, onClose }: { synced: boolean; onClose: () =>
         </div>
       </div>
     </Modal>
+  );
+}
+
+/**
+ * Whether this person's Gmail is brought into the CRM. Directors' mailboxes, for example, can
+ * be kept out. Saved straight away (not with "Save changes"), and works before they sign in.
+ */
+function MailImportSetting({
+  person,
+  disabled,
+  onChange,
+}: {
+  person: StaffRecord;
+  disabled: boolean;
+  onChange: (on: boolean) => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const on = person.mailImport;
+  const toggle = () => {
+    if (
+      on &&
+      !window.confirm(
+        `Keep ${person.name}'s Gmail out of the CRM?\n\nNothing of theirs will be imported, and anything already copied in is removed from the CRM (their Gmail itself isn't touched). Conversations from their mailbox that were linked to projects are removed too, unless someone else's mailbox also has them.`,
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    void onChange(!on).finally(() => setBusy(false));
+  };
+  return (
+    <div className={styles.alertSetting}>
+      <div>
+        <strong id="mail-import-label">Bring their Gmail into the CRM</strong>
+        <small>
+          {on
+            ? 'Their own mailbox is imported when they sign in, so they can read and reply from the CRM Inbox.'
+            : "Kept out: nothing from their mailbox is read or imported. They still see project emails, shared mailboxes they're given and conversations assigned to them, and still get notification emails."}
+        </small>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-labelledby="mail-import-label"
+        disabled={disabled || busy}
+        className={`${styles.switch} ${on ? styles.switchOn : ''}`}
+        onClick={toggle}
+      >
+        <span />
+      </button>
+    </div>
   );
 }

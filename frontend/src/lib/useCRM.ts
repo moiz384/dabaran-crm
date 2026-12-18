@@ -177,6 +177,13 @@ export function useCRM() {
 
     markReadAction: () => run(() => api.markAllNotificationsRead()),
 
+    /** Admin only: keep someone's Gmail out of the CRM, or allow it again. */
+    setMailImportAction: (email: string, on: boolean, name: string) =>
+      act(
+        () => api.setMailImport(email, on),
+        on ? `${name}'s Gmail can be imported again` : `${name}'s Gmail is kept out of the CRM`,
+      ),
+
     updateMemberAction: (memberId: string, changes: MemberUpdate) =>
       run(async () => (await api.updateMember(memberId, changes)).member, 'Staff details saved'),
 

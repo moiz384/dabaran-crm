@@ -36,7 +36,7 @@ function fakeDb(tables: Record<string, Row[]>) {
   return { from } as unknown as SupabaseClient;
 }
 
-function setup(failFor: string[] = []) {
+function setup(failFor: string[] = [], excluded: string[] = []) {
   const notice = (id: string, recipient: string, title: string, message: string) => ({
     id,
     recipient_id: recipient,
@@ -52,7 +52,13 @@ function setup(failFor: string[] = []) {
     profiles: [
       { id: 'ayra', display_name: 'Ayra Khan', email_alerts: true, is_active: true },
       { id: 'bob', display_name: 'Bob', email_alerts: false, is_active: true },
-      { id: 'cara', display_name: 'Cara', email_alerts: true, is_active: true },
+      {
+        id: 'cara',
+        display_name: 'Cara',
+        email: 'cara@dabaran.com',
+        email_alerts: true,
+        is_active: true,
+      },
       { id: 'dan', display_name: 'Dan', email_alerts: true, is_active: true },
     ],
     mailboxes: [
@@ -76,6 +82,7 @@ function setup(failFor: string[] = []) {
       },
       // Cara has no connected mailbox.
     ],
+    mail_import_exclusions: excluded.map(email => ({ email })),
     notifications: [
       notice('n1', 'ayra', 'New task assigned', 'QA conversion events'),
       notice('n2', 'ayra', 'Email assigned to you', 'Nadia assigned you "<Logo> & files"'),
@@ -188,4 +195,11 @@ test('the mail sync never imports the CRM’s own alerts', () => {
   };
   assert.equal(isHidden(alert), true);
   assert.equal(isHidden({ ...alert, payload: { headers: [] } }), false);
+});
+
+test("someone whose Gmail isn't imported still gets alerts in their inbox", async () => {
+  const { inserted, ctx } = setup([], ['cara@dabaran.com']);
+  const result = await deliverNotificationEmails(ctx, '');
+  assert.deepEqual(result, { emailed: 3, skipped: 1, failed: 0 });
+  assert.ok(inserted.some(i => i.user === 'cara@dabaran.com'));
 });

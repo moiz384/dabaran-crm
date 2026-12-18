@@ -671,6 +671,28 @@ describe('demo mode API', () => {
     });
   });
 
+  test("Admins can keep a person's Gmail out of the CRM", async () => {
+    await call('POST', '/api/demo/reset');
+    const body = { email: 'Nadia@Dabaran.example', on: false };
+    assert.equal((await call('PUT', '/api/admin/mail-import', 'pm-1', body)).status, 403);
+    assert.equal(
+      (await call('PUT', '/api/admin/mail-import', 'admin-1', { email: 'x@y.com' })).status,
+      400,
+    );
+    assert.equal((await call('PUT', '/api/admin/mail-import', 'admin-1', body)).status, 200);
+    const people = await call<PeopleResponse>('GET', '/api/admin/people', 'admin-1');
+    const nadia = people.body.people.find(p => p.email === 'nadia@dabaran.example');
+    assert.equal(nadia?.mailImport, false);
+    assert.ok(people.body.people.filter(p => p.id !== nadia?.id).every(p => p.mailImport));
+    const audit = await call<AuditResponse>('GET', '/api/admin/audit', 'admin-1');
+    assert.equal(audit.body.entries[0].action, 'mail_import_off');
+    assert.equal(audit.body.entries[0].target, 'Nadia Khan');
+    await call('PUT', '/api/admin/mail-import', 'admin-1', { ...body, on: true });
+    const again = await call<PeopleResponse>('GET', '/api/admin/people', 'admin-1');
+    assert.ok(again.body.people.every(p => p.mailImport));
+    await call('POST', '/api/demo/reset');
+  });
+
   test('email alerts: each person turns their own on or off', async () => {
     await call('POST', '/api/demo/reset');
     assert.equal((await call('PUT', '/api/me/email-alerts', 'pm-1', {})).status, 400);

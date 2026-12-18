@@ -234,6 +234,7 @@ export default function CRMApp() {
             actorId={actor.id}
             loadPeople={store.loadPeople}
             onUpdateMember={store.updateMemberAction}
+            onMailImport={store.setMailImportAction}
             onViewPermissions={() => nav.goto('roles')}
             onSyncDirectory={store.syncDirectory}
           />

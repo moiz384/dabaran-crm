@@ -257,6 +257,11 @@ export interface StaffRecord {
   avatarUrl: string | null;
   status: StaffStatus;
   managedByGoogle: boolean;
+  /**
+   * Their Gmail may be imported into the CRM. False when an Admin keeps it out (e.g. a
+   * director's mailbox with sensitive mail).
+   */
+  mailImport: boolean;
 }
 
 /** Sensitive changes recorded in the audit log (Figma A11). */
@@ -268,7 +273,9 @@ export type AuditAction =
   | 'pm_assigned'
   | 'pm_reassigned'
   | 'project_created'
-  | 'payment_recorded';
+  | 'payment_recorded'
+  | 'mail_import_off'
+  | 'mail_import_on';
 export const AUDIT_ACTION_LABEL: Record<AuditAction, string> = {
   role_changed: 'Staff role changed',
   department_changed: 'Department changed',
@@ -278,6 +285,8 @@ export const AUDIT_ACTION_LABEL: Record<AuditAction, string> = {
   pm_reassigned: 'Project manager reassigned',
   project_created: 'Project created',
   payment_recorded: 'Payment recorded',
+  mail_import_off: 'Gmail kept out of the CRM',
+  mail_import_on: 'Gmail import allowed again',
 };
 export const AUDIT_ACTIONS = Object.keys(AUDIT_ACTION_LABEL) as AuditAction[];
 export interface AuditEntry {

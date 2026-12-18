@@ -9,6 +9,8 @@
  *
  * Skipped (and not retried): people who turned alerts off in Settings, and anyone without a
  * connected mailbox of their own (they haven't signed in yet, or their domain isn't connected).
+ * People whose Gmail an Admin keeps out of the CRM (0015) still get alerts: the alert is only
+ * added to their inbox, nothing is read from it.
  */
 import { emailDomain, type NoticeType } from '@dabaran/shared';
 import { GOOGLE_SCOPES } from './auth';
@@ -153,6 +155,9 @@ export async function deliverNotificationEmails(
       .in('owner_id', [...byPerson.keys()]),
   ) as Row[];
   const mailboxOf = new Map(boxes.map(b => [b.owner_id as string, b.address as string]));
+  // Their mail isn't imported, but alerts can still go into their inbox.
+  const exclusions = await ctx.db.from('mail_import_exclusions').select('email');
+  const excluded = new Set(((exclusions.data ?? []) as Row[]).map(r => r.email as string));
 
   for (const [personId, list] of byPerson) {
     if (Date.now() > ctx.deadline) break;
@@ -175,7 +180,9 @@ export async function deliverNotificationEmails(
     const profile = (
       Array.isArray(notices[0].profiles) ? notices[0].profiles[0] : notices[0].profiles
     ) as Row | null;
-    const address = mailboxOf.get(personId);
+    const address =
+      mailboxOf.get(personId) ??
+      (profile?.email && excluded.has(profile.email) ? (profile.email as string) : undefined);
     if (!profile || !profile.is_active || profile.email_alerts === false || !address) {
       result.skipped += notices.length;
       continue;

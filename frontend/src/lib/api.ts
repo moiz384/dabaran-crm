@@ -126,6 +126,10 @@ export function createApiClient(getDemoPersona: () => string) {
     /** Admin only: everyone, including deactivated and not-yet-signed-in people. */
     listPeople: () => request<PeopleResponse>('GET', '/admin/people'),
 
+    /** Admin: keep a person's Gmail out of the CRM (on: false), or allow it again. */
+    setMailImport: (email: string, on: boolean) =>
+      request<OkResponse>('PUT', '/admin/mail-import', { email, on }),
+
     /** Admin only: the newest sensitive changes first. */
     listAudit: () => request<AuditResponse>('GET', '/admin/audit'),
 

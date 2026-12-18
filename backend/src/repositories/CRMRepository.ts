@@ -63,6 +63,11 @@ export interface CRMRepository {
   listPeople(): Promise<{ people: StaffRecord[]; lastDirectorySync: string | null }>;
   /** Throws 403 unless the member is an Admin. */
   requireAdmin(): Promise<void>;
+  /**
+   * Admin only: keep a person's Gmail out of the CRM (removing copies already imported), or
+   * allow it again. By email, so it works before they've signed in.
+   */
+  setMailImport(email: string, on: boolean): Promise<void>;
   /** Admin only: newest sensitive changes first. */
   listAudit(): Promise<AuditEntry[]>;
 

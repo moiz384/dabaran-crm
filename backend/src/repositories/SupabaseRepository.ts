@@ -402,10 +402,13 @@ export class SupabaseRepository implements CRMRepository {
 
   async listPeople(): Promise<{ people: StaffRecord[]; lastDirectorySync: string | null }> {
     await this.requireAdmin();
-    const [profiles, directory] = await Promise.all([
+    const [profiles, directory, exclusions] = await Promise.all([
       this.db.from('profiles').select('*').order('display_name'),
       this.db.from('staff_directory').select('*'),
+      this.db.from('mail_import_exclusions').select('email'),
     ]);
+    // (Before 0015_mail_import_exclusions.sql there's no list: everyone's mail may be imported.)
+    const excluded = new Set(((exclusions.data ?? []) as Row[]).map(r => r.email as string));
     const people: StaffRecord[] = ((check(profiles) ?? []) as Row[]).map(r => ({
       id: r.id,
       name: r.display_name || r.email || 'Unknown',
@@ -416,6 +419,7 @@ export class SupabaseRepository implements CRMRepository {
       avatarUrl: r.avatar_url ?? null,
       status: r.is_active ? 'active' : 'deactivated',
       managedByGoogle: r.managed_by_google === true,
+      mailImport: !excluded.has(r.email),
     }));
     // In Google's directory but never signed in to the CRM.
     const known = new Set(people.map(p => p.email));
@@ -431,6 +435,7 @@ export class SupabaseRepository implements CRMRepository {
         avatarUrl: null,
         status: d.suspended || !d.crm_role ? 'deactivated' : 'not_signed_in',
         managedByGoogle: true,
+        mailImport: !excluded.has(d.email),
       });
     }
     const synced = ((check(directory) ?? []) as Row[])
@@ -438,6 +443,11 @@ export class SupabaseRepository implements CRMRepository {
       .sort()
       .pop();
     return { people, lastDirectorySync: synced ?? null };
+  }
+
+  async setMailImport(email: string, on: boolean): Promise<void> {
+    await this.requireAdmin();
+    check(await this.db.rpc('set_mail_import', { p_email: email, p_on: on }));
   }
 
   async listAudit(): Promise<AuditEntry[]> {

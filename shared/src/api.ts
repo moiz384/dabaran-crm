@@ -15,6 +15,7 @@
  * | POST   | /api/notifications/read-all            | –                    | OkResponse             |
  * | PATCH  | /api/members/:memberId     (Admin)     | MemberUpdate         | UpdateMemberResponse   |
  * | GET    | /api/admin/people          (Admin)     | –                    | PeopleResponse         |
+ * | PUT    | /api/admin/mail-import     (Admin)     | MailImportRequest    | OkResponse             |
  * | GET    | /api/admin/audit           (Admin)     | –                    | AuditResponse          |
  * | GET    | /api/admin/google/status   (Admin)     | –                    | GoogleStatusResponse   |
  * | POST   | /api/admin/google/directory-sync (Admin) | DirectorySyncRequest | DirectorySyncResponse |
@@ -249,6 +250,12 @@ export type AvatarContentType = (typeof AVATAR_CONTENT_TYPES)[number];
 export const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
 
 /** The caller's profile photo after an upload or removal (null = initials). */
+/** Admin: allow (on) or keep out (off) a person's Gmail, by their email address. */
+export interface MailImportRequest {
+  email: string;
+  on: boolean;
+}
+
 /** Your own on/off switch for notification emails. */
 export interface EmailAlertsRequest {
   emailAlerts: boolean;

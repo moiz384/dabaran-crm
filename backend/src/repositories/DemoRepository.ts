@@ -65,6 +65,8 @@ export interface DemoStore {
   audit: AuditEntry[];
   /** Sample mailboxes and conversations for the shared inbox. */
   mail: DemoMail;
+  /** Emails whose Gmail an Admin keeps out of the CRM. */
+  mailExclusions: Set<string>;
   reset(): void;
 }
 
@@ -73,10 +75,12 @@ export function createDemoStore(): DemoStore {
     state: seedCRM(),
     audit: seedAudit(),
     mail: seedMail(),
+    mailExclusions: new Set<string>(),
     reset() {
       store.state = seedCRM();
       store.audit = seedAudit();
       store.mail = seedMail();
+      store.mailExclusions = new Set<string>();
     },
   };
   return store;
@@ -173,8 +177,29 @@ export class DemoRepository implements CRMRepository {
       avatarUrl: m.avatarUrl ?? null,
       status: 'active',
       managedByGoogle: m.managedByGoogle === true,
+      mailImport: !this.store.mailExclusions.has((m.email ?? '').toLowerCase()),
     }));
     return { people, lastDirectorySync: null };
+  }
+
+  /** Demo mode imports nothing; the choice is remembered and audited. */
+  async setMailImport(email: string, on: boolean) {
+    await this.requireAdmin();
+    const key = email.trim().toLowerCase();
+    const person = this.store.state.members.find(m => m.email?.toLowerCase() === key);
+    const changed = on
+      ? this.store.mailExclusions.delete(key)
+      : !this.store.mailExclusions.has(key);
+    if (!on) this.store.mailExclusions.add(key);
+    if (changed) {
+      this.audit(
+        on ? 'mail_import_on' : 'mail_import_off',
+        person?.name ?? key,
+        on
+          ? 'Gmail can be imported into the CRM'
+          : 'Gmail kept out of the CRM; copies already imported removed',
+      );
+    }
   }
 
   async listAudit(): Promise<AuditEntry[]> {
