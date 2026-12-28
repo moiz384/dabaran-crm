@@ -42,7 +42,8 @@
 - [x] Manual linking of conversations to projects; each project page shows all its linked emails (read, reply, assign, tag there)
 - [x] Email triage: assign a conversation to a staff member (notified; "Assigned to me" folder; they can read it) and shared colored tags with tag folders/filters
 - [ ] Choosing who can read and send from shared addresses (projects@…) in the app
-- [ ] Attachments over 3 MB; near-instant mail (Gmail push); kinetic-flow.com mailboxes after its migration
+- [ ] Attachments over 3 MB; near-instant mail (Gmail push)
+- [x] kinetic-flow.com connected: directory sync, Gmail, and linked accounts for people on both Workspaces
 
 ## Milestone 5 · Operational readiness
 

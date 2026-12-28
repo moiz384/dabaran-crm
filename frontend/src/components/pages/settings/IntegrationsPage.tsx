@@ -15,9 +15,9 @@ const INTEGRATIONS = [
   },
   {
     name: 'Google Workspace · kinetic-flow.com',
-    description: 'Internal staff directory',
-    status: 'After its migration',
-    tone: 'Planning',
+    description: 'Staff directory, roles from CRM groups, and Gmail',
+    status: 'Connected',
+    tone: 'Active',
   },
   {
     name: 'Fathom',
