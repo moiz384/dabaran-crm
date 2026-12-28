@@ -289,3 +289,42 @@ test('editing a client: anyone, recorded as last edited by them', () => {
   assert.equal(state.clients[0].updatedBy, 'm');
   assert.throws(() => d.updateClient(state, 's', made.client.id, { legalName: ' ' }), /required/);
 });
+
+test('linked accounts: suggested by matching Employee ID, strongest role as main', () => {
+  const acc = (
+    email: string,
+    employeeId: string | null,
+    role: d.Role | null,
+    status: d.StaffStatus = 'active',
+    suspended = false,
+  ) => ({ email, name: email, employeeId, role, status, suspended });
+  const candidates = [
+    acc('moiz@kinetic-flow.com', 'DAB-001', null, 'deactivated'),
+    acc('moiz@dabaran.com', ' dab-001 ', 'admin'),
+    acc('sara@dabaran.com', 'DAB-002', 'pm'),
+    acc('sara@kinetic-flow.com', 'DAB-002', 'pm', 'not_signed_in'),
+    acc('omar@dabaran.com', 'DAB-003', 'pm'),
+    acc('omar@kinetic-flow.com', 'DAB-003', 'pm', 'active', true),
+    acc('solo@kinetic-flow.com', null, 'production'),
+  ];
+  const s = d.suggestAccountLinks(candidates, []);
+  // Omar's other account is suspended, and accounts without an ID are never matched.
+  assert.deepEqual(
+    s.map(x => x.suggestedMain),
+    ['moiz@dabaran.com', 'sara@dabaran.com'],
+  );
+  assert.equal(s[0].accounts.length, 2);
+
+  // Once linked, no suggestion; a third account with the same ID is suggested for the main one.
+  const linked = [{ linkedEmail: 'moiz@kinetic-flow.com', mainEmail: 'moiz@dabaran.com' }];
+  const later = d.suggestAccountLinks(
+    [...candidates, acc('moiz@other.com', 'DAB-001', 'senior_pm')],
+    linked,
+  );
+  const moiz = later.find(x => x.employeeId.toLowerCase() === 'dab-001');
+  assert.equal(moiz?.suggestedMain, 'moiz@dabaran.com');
+  assert.equal(
+    d.suggestAccountLinks(candidates, linked).some(x => x.suggestedMain === 'moiz@dabaran.com'),
+    false,
+  );
+});

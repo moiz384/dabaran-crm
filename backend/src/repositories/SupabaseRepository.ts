@@ -13,6 +13,7 @@ import {
   canReassignProjectPM,
   canSelectPM,
   htmlToText,
+  suggestAccountLinks,
   validateClientUpdate,
   validateProjectUpdate,
   validateTaskUpdate,
@@ -36,6 +37,7 @@ import {
   type Mailbox,
   type Member,
   type MemberUpdate,
+  type PeopleResponse,
   type Notice,
   type Payment,
   type Project,
@@ -499,16 +501,27 @@ export class SupabaseRepository implements CRMRepository {
     return toMember(rows[0]);
   }
 
-  async listPeople(): Promise<{ people: StaffRecord[]; lastDirectorySync: string | null }> {
+  async listPeople(): Promise<PeopleResponse> {
     await this.requireAdmin();
-    const [profiles, directory, exclusions] = await Promise.all([
+    const [profiles, directory, exclusions, linkRows] = await Promise.all([
       this.db.from('profiles').select('*').order('display_name'),
       this.db.from('staff_directory').select('*'),
       this.db.from('mail_import_exclusions').select('email'),
+      this.db.from('account_links').select('linked_email, main_email'),
     ]);
     // (Before 0015_mail_import_exclusions.sql there's no list: everyone's mail may be imported.)
     const excluded = new Set(((exclusions.data ?? []) as Row[]).map(r => r.email as string));
-    const people: StaffRecord[] = ((check(profiles) ?? []) as Row[]).map(r => ({
+    // (Before 0019_linked_accounts.sql there are no links.)
+    const links = ((linkRows.data ?? []) as Row[]).map(r => ({
+      linkedEmail: r.linked_email as string,
+      mainEmail: r.main_email as string,
+    }));
+    const linkedTo = (email: string | null) =>
+      links.filter(l => l.mainEmail === email).map(l => l.linkedEmail);
+    const dirRows = (check(directory) ?? []) as Row[];
+    const dirByEmail = new Map(dirRows.map(d => [d.email as string, d]));
+
+    const all: StaffRecord[] = ((check(profiles) ?? []) as Row[]).map(r => ({
       id: r.id,
       name: r.display_name || r.email || 'Unknown',
       email: r.email ?? null,
@@ -519,12 +532,13 @@ export class SupabaseRepository implements CRMRepository {
       status: r.is_active ? 'active' : 'deactivated',
       managedByGoogle: r.managed_by_google === true,
       mailImport: !excluded.has(r.email),
+      linkedAccounts: linkedTo(r.email ?? null),
     }));
     // In Google's directory but never signed in to the CRM.
-    const known = new Set(people.map(p => p.email));
-    for (const d of (check(directory) ?? []) as Row[]) {
+    const known = new Set(all.map(p => p.email));
+    for (const d of dirRows) {
       if (known.has(d.email)) continue;
-      people.push({
+      all.push({
         id: `directory:${d.email}`,
         name: d.full_name || d.email,
         email: d.email,
@@ -535,13 +549,46 @@ export class SupabaseRepository implements CRMRepository {
         status: d.suspended || !d.crm_role ? 'deactivated' : 'not_signed_in',
         managedByGoogle: true,
         mailImport: !excluded.has(d.email),
+        linkedAccounts: linkedTo(d.email),
       });
     }
-    const synced = ((check(directory) ?? []) as Row[])
+    const linked = new Set(links.map(l => l.linkedEmail));
+    const linkSuggestions = suggestAccountLinks(
+      all
+        .filter(p => p.email && dirByEmail.has(p.email))
+        .map(p => {
+          const d = dirByEmail.get(p.email!)!;
+          return {
+            email: p.email!,
+            name: p.name,
+            employeeId: (d.employee_id as string | null) ?? null,
+            role: (d.crm_role as Role | null) ?? null,
+            status: p.status,
+            suspended: d.suspended === true,
+          };
+        }),
+      links,
+    );
+    const synced = dirRows
       .map(d => d.synced_at as string)
       .sort()
       .pop();
-    return { people, lastDirectorySync: synced ?? null };
+    return {
+      // A linked account is part of its main account's row, not a person of its own.
+      people: all.filter(p => !p.email || !linked.has(p.email)),
+      lastDirectorySync: synced ?? null,
+      linkSuggestions,
+    };
+  }
+
+  async linkAccounts(mainEmail: string, linkedEmail: string): Promise<void> {
+    await this.requireAdmin();
+    check(await this.db.rpc('link_accounts', { p_main: mainEmail, p_linked: linkedEmail }));
+  }
+
+  async unlinkAccount(linkedEmail: string): Promise<void> {
+    await this.requireAdmin();
+    check(await this.db.rpc('unlink_account', { p_linked: linkedEmail }));
   }
 
   async setMailImport(email: string, on: boolean): Promise<void> {

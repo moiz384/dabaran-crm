@@ -23,6 +23,7 @@ import { paymentPortalRoutes } from './routes/paymentPortal';
 import { memberRoutes } from './routes/members';
 import { profileRoutes } from './routes/profile';
 import { projectRoutes } from './routes/projects';
+import { sessionRoutes } from './routes/session';
 import { taskRoutes } from './routes/tasks';
 import { workspaceRoutes } from './routes/workspace';
 
@@ -59,6 +60,7 @@ export function createApp(config: AppConfig) {
     inboxRoutes(config, google),
     mailRoutes(config, google),
     googleRoutes(config, google),
+    sessionRoutes(config),
   );
 
   if (demoStore) {

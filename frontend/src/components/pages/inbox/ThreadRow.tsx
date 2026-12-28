@@ -1,4 +1,4 @@
-import { Paperclip, UserCheck } from 'lucide-react';
+import { AtSign, Paperclip, UserCheck } from 'lucide-react';
 import type { CRMState, EmailTag, ThreadSummary } from '@dabaran/shared';
 import { findMember } from '@/lib/selectors';
 import { listTime, threadLabel } from './inboxFormat';
@@ -13,6 +13,7 @@ export function ThreadRow({
   state,
   thread: t,
   who,
+  account,
   tags,
   selected,
   showProject = true,
@@ -23,6 +24,8 @@ export function ThreadRow({
   thread: ThreadSummary;
   /** The other party, e.g. "Taylor Chen" or "To Taylor Chen". */
   who: string;
+  /** Which of your accounts it came to, when you have several and see them all together. */
+  account?: string;
   /** Every tag, to look up this conversation's. */
   tags: EmailTag[];
   selected: boolean;
@@ -70,8 +73,14 @@ export function ThreadRow({
         {t.hasAttachments && <Paperclip size={12} aria-label="Has attachments" />}
       </span>
       <span className={styles.threadSnippet}>{t.snippet}</span>
-      {(onThread.length > 0 || assignee) && (
+      {(onThread.length > 0 || assignee || account) && (
         <span className={styles.threadMeta}>
+          {account && (
+            <small className={styles.threadAccount}>
+              <AtSign size={11} aria-hidden />
+              {account}
+            </small>
+          )}
           {onThread.slice(0, ROW_TAGS).map(tag => (
             <TagChip key={tag.id} tag={tag} />
           ))}

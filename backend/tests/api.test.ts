@@ -250,7 +250,12 @@ describe('demo mode API', () => {
     const people = await call<PeopleResponse>('GET', '/api/admin/people', 'admin-1');
     assert.equal(people.status, 200);
     assert.ok(people.body.people.length > 0);
-    assert.ok(people.body.people.every(p => p.status === 'active'));
+    // Members who signed in are active; directory-only accounts (Nadia's second one) aren't.
+    assert.ok(
+      people.body.people
+        .filter(p => !p.id.startsWith('directory:'))
+        .every(p => p.status === 'active'),
+    );
 
     for (const path of ['/api/admin/people', '/api/admin/audit']) {
       const denied = await call<ErrorResponse>('GET', path, 'senior-1');
@@ -423,15 +428,14 @@ describe('demo mode API', () => {
       assert.equal(denied.status, 400);
       assert.match(denied.body.error, /permission/);
 
-      // The internal-only mailbox can't write to clients.
-      const internal = await call<ErrorResponse>('POST', '/api/inbox/compose', 'prod-1', {
+      // Kinetic Flow mailboxes can write to clients too.
+      const kineticFlow = await call('POST', '/api/inbox/compose', 'prod-1', {
         mailboxId: 'mb-ops',
         to: ['taylor@paramountlimo.example'],
         subject: 'Hello',
         html: '<p>Hi</p>',
       });
-      assert.equal(internal.status, 400);
-      assert.match(internal.body.error, /internal email only/);
+      assert.ok(kineticFlow.status < 400, `compose from mb-ops answered ${kineticFlow.status}`);
       await call('POST', '/api/demo/reset');
     });
 
@@ -769,6 +773,53 @@ describe('demo mode API', () => {
     const again = await call<PeopleResponse>('GET', '/api/admin/people', 'admin-1');
     assert.ok(again.body.people.every(p => p.mailImport));
     await call('POST', '/api/demo/reset');
+  });
+
+  test('linked accounts: suggested by Employee ID, linked once by an Admin, unlinked', async () => {
+    await call('POST', '/api/demo/reset');
+    const before = await call<PeopleResponse>('GET', '/api/admin/people', 'admin-1');
+    const suggestion = before.body.linkSuggestions.find(s => s.employeeId === 'DAB-002');
+    assert.equal(suggestion?.suggestedMain, 'nadia@dabaran.example');
+    assert.deepEqual(suggestion?.accounts.map(a => a.email).sort(), [
+      'nadia@dabaran.example',
+      'nadia@kinetic-flow.example',
+    ]);
+
+    const link = { mainEmail: 'nadia@dabaran.example', linkedEmail: 'nadia@kinetic-flow.example' };
+    assert.equal((await call('POST', '/api/admin/account-links', 'pm-1', link)).status, 403);
+    // Different Employee IDs are never linked.
+    const wrong = await call<ErrorResponse>('POST', '/api/admin/account-links', 'admin-1', {
+      mainEmail: 'alex@dabaran.example',
+      linkedEmail: 'nadia@kinetic-flow.example',
+    });
+    assert.equal(wrong.status, 400);
+    assert.match(wrong.body.error, /same Employee ID/);
+    assert.equal((await call('POST', '/api/admin/account-links', 'admin-1', link)).status, 200);
+
+    const after = await call<PeopleResponse>('GET', '/api/admin/people', 'admin-1');
+    assert.equal(after.body.linkSuggestions.length, 0);
+    const nadia = after.body.people.find(p => p.email === 'nadia@dabaran.example');
+    assert.deepEqual(nadia?.linkedAccounts, ['nadia@kinetic-flow.example']);
+    // The linked account is part of Nadia's row, not a person of its own.
+    assert.ok(!after.body.people.some(p => p.email === 'nadia@kinetic-flow.example'));
+    const audit = await call<AuditResponse>('GET', '/api/admin/audit', 'admin-1');
+    assert.equal(audit.body.entries[0].action, 'accounts_linked');
+
+    const unlinked = await call(
+      'DELETE',
+      '/api/admin/account-links/nadia%40kinetic-flow.example',
+      'admin-1',
+    );
+    assert.equal(unlinked.status, 200);
+    const again = await call<PeopleResponse>('GET', '/api/admin/people', 'admin-1');
+    assert.equal(again.body.linkSuggestions.length, 1);
+    await call('POST', '/api/demo/reset');
+  });
+
+  test('linked account sign-in: nothing to switch in demo mode', async () => {
+    const res = await call<{ switchTo: unknown }>('POST', '/api/session/linked-account', 'pm-1');
+    assert.equal(res.status, 200);
+    assert.equal(res.body.switchTo, null);
   });
 
   test('email alerts: each person turns their own on or off', async () => {

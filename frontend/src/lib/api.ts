@@ -145,6 +145,12 @@ export function createApiClient(getDemoPersona: () => string) {
     setMailImport: (email: string, on: boolean) =>
       request<OkResponse>('PUT', '/admin/mail-import', { email, on }),
 
+    /** Admin: one person's two Google accounts (same Employee ID); undo with unlinkAccount. */
+    linkAccounts: (mainEmail: string, linkedEmail: string) =>
+      request<OkResponse>('POST', '/admin/account-links', { mainEmail, linkedEmail }),
+    unlinkAccount: (linkedEmail: string) =>
+      request<OkResponse>('DELETE', `/admin/account-links/${encodeURIComponent(linkedEmail)}`),
+
     /** Admin only: the newest sensitive changes first. */
     listAudit: () => request<AuditResponse>('GET', '/admin/audit'),
 

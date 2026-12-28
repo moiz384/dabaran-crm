@@ -22,6 +22,7 @@ import {
   canReadThread,
   emailDomain,
   htmlToText,
+  suggestAccountLinks,
   replyRecipients,
   replySubject,
   addAddresses,
@@ -42,6 +43,7 @@ import {
   type InboxResponse,
   type Mailbox,
   type OutgoingAttachment,
+  type PeopleResponse,
   type Member,
   type MemberUpdate,
   type ProjectInput,
@@ -73,8 +75,34 @@ export interface DemoStore {
   mail: DemoMail;
   /** Emails whose Gmail an Admin keeps out of the CRM. */
   mailExclusions: Set<string>;
+  /** Linked account email → its main account's email. */
+  accountLinks: Map<string, string>;
   reset(): void;
 }
+
+/** Employee IDs from the (pretend) Google directory: Nadia has an account on both Workspaces. */
+const DEMO_EMPLOYEE_IDS: Record<string, string> = {
+  'alex@dabaran.example': 'DAB-001',
+  'nadia@dabaran.example': 'DAB-002',
+  'nadia@kinetic-flow.example': 'DAB-002',
+};
+
+/** Directory accounts that never signed in to the demo. */
+const DEMO_OTHER_ACCOUNTS: StaffRecord[] = [
+  {
+    id: 'directory:nadia@kinetic-flow.example',
+    name: 'Nadia Khan',
+    email: 'nadia@kinetic-flow.example',
+    role: null,
+    department: 'Management',
+    jobTitle: 'Senior Project Manager',
+    avatarUrl: null,
+    status: 'deactivated',
+    managedByGoogle: true,
+    mailImport: true,
+    linkedAccounts: [],
+  },
+];
 
 export function createDemoStore(): DemoStore {
   const store: DemoStore = {
@@ -82,11 +110,13 @@ export function createDemoStore(): DemoStore {
     audit: seedAudit(),
     mail: seedMail(),
     mailExclusions: new Set<string>(),
+    accountLinks: new Map<string, string>(),
     reset() {
       store.state = seedCRM();
       store.audit = seedAudit();
       store.mail = seedMail();
       store.mailExclusions = new Set<string>();
+      store.accountLinks = new Map<string, string>();
     },
   };
   return store;
@@ -215,21 +245,89 @@ export class DemoRepository implements CRMRepository {
     return result.member;
   }
 
-  async listPeople() {
+  async listPeople(): Promise<PeopleResponse> {
     await this.requireAdmin();
-    const people: StaffRecord[] = this.store.state.members.map(m => ({
-      id: m.id,
-      name: m.name,
-      email: m.email ?? null,
-      role: m.role,
-      department: m.department ?? null,
-      jobTitle: m.jobTitle ?? null,
-      avatarUrl: m.avatarUrl ?? null,
-      status: 'active',
-      managedByGoogle: m.managedByGoogle === true,
-      mailImport: !this.store.mailExclusions.has((m.email ?? '').toLowerCase()),
+    const links = [...this.store.accountLinks].map(([linkedEmail, mainEmail]) => ({
+      linkedEmail,
+      mainEmail,
     }));
-    return { people, lastDirectorySync: null };
+    const all: StaffRecord[] = [
+      ...this.store.state.members.map((m): StaffRecord => ({
+        id: m.id,
+        name: m.name,
+        email: m.email ?? null,
+        role: m.role,
+        department: m.department ?? null,
+        jobTitle: m.jobTitle ?? null,
+        avatarUrl: m.avatarUrl ?? null,
+        status: 'active',
+        managedByGoogle: m.managedByGoogle === true,
+        mailImport: !this.store.mailExclusions.has((m.email ?? '').toLowerCase()),
+        linkedAccounts: [],
+      })),
+      ...DEMO_OTHER_ACCOUNTS.map(p => ({ ...p })),
+    ].map(p => ({
+      ...p,
+      linkedAccounts: links.filter(l => l.mainEmail === p.email).map(l => l.linkedEmail),
+    }));
+    const linkSuggestions = suggestAccountLinks(
+      all
+        .filter(p => p.email)
+        .map(p => ({
+          email: p.email!,
+          name: p.name,
+          employeeId: DEMO_EMPLOYEE_IDS[p.email!] ?? null,
+          role: p.role,
+          status: p.status,
+          suspended: false,
+        })),
+      links,
+    );
+    return {
+      people: all.filter(p => !p.email || !this.store.accountLinks.has(p.email)),
+      lastDirectorySync: null,
+      linkSuggestions,
+    };
+  }
+
+  /** Same checks as public.link_accounts (0019); demo mode imports no mail. */
+  async linkAccounts(mainEmail: string, linkedEmail: string) {
+    await this.requireAdmin();
+    const main = mainEmail.trim().toLowerCase();
+    const linked = linkedEmail.trim().toLowerCase();
+    const id = DEMO_EMPLOYEE_IDS[main];
+    if (main === linked) throw new HttpError(400, 'Choose two different accounts');
+    if (!id || id !== DEMO_EMPLOYEE_IDS[linked]) {
+      throw new HttpError(
+        400,
+        `${main} and ${linked} don't have the same Employee ID in Google Admin`,
+      );
+    }
+    const links = this.store.accountLinks;
+    if (links.has(main))
+      throw new HttpError(400, `${main} is already linked to another main account`);
+    if ([...links.values()].includes(linked)) {
+      throw new HttpError(
+        400,
+        `${linked} is the main account for other accounts. Unlink those first.`,
+      );
+    }
+    const current = links.get(linked);
+    if (current === main) return;
+    if (current) throw new HttpError(400, `${linked} is already linked to another main account`);
+    links.set(linked, main);
+    const name = this.store.state.members.find(m => m.email?.toLowerCase() === main)?.name ?? main;
+    this.audit('accounts_linked', name, `${linked} linked to ${main} (same Employee ID)`);
+  }
+
+  async unlinkAccount(linkedEmail: string) {
+    await this.requireAdmin();
+    const linked = linkedEmail.trim().toLowerCase();
+    const main = this.store.accountLinks.get(linked);
+    if (!main) return;
+    this.store.accountLinks.delete(linked);
+    const name = this.store.state.members.find(m => m.email?.toLowerCase() === main)?.name ?? main;
+    this.audit('accounts_unlinked', name, `${linked} no longer linked to ${main}`);
   }
 
   /** Demo mode imports nothing; the choice is remembered and audited. */

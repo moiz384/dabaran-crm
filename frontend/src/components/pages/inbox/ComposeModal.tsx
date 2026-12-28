@@ -19,6 +19,7 @@ import styles from '@/styles/CRM.module.css';
 export function ComposeModal({
   state,
   mailboxes,
+  defaultMailboxId = null,
   defaultProjectId,
   onClose,
   onSend,
@@ -26,12 +27,16 @@ export function ComposeModal({
   state: CRMState;
   /** Every connected mailbox; only the ones the member may send from are offered. */
   mailboxes: Mailbox[];
+  /** Send from this one when you can (the account picked in the Inbox). */
+  defaultMailboxId?: string | null;
   defaultProjectId: string | null;
   onClose: () => void;
   onSend: (input: ComposeInput, fromAddress: string) => Promise<boolean>;
 }) {
   const sendable = mailboxes.filter(m => m.canSend && m.status === 'connected');
-  const [mailboxId, setMailboxId] = useState(sendable[0]?.id ?? '');
+  const [mailboxId, setMailboxId] = useState(
+    sendable.find(m => m.id === defaultMailboxId)?.id ?? sendable[0]?.id ?? '',
+  );
   const [to, setTo] = useState('');
   const [cc, setCc] = useState('');
   const [bcc, setBcc] = useState('');

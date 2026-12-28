@@ -19,6 +19,9 @@
  * | PATCH  | /api/members/:memberId     (Admin)     | MemberUpdate         | UpdateMemberResponse   |
  * | GET    | /api/admin/people          (Admin)     | –                    | PeopleResponse         |
  * | PUT    | /api/admin/mail-import     (Admin)     | MailImportRequest    | OkResponse             |
+ * | POST   | /api/admin/account-links   (Admin)     | AccountLinkRequest   | OkResponse             |
+ * | DELETE | /api/admin/account-links/:email (Admin) | –                   | OkResponse             |
+ * | POST   | /api/session/linked-account            | –                    | LinkedSessionResponse  |
  * | GET    | /api/admin/audit           (Admin)     | –                    | AuditResponse          |
  * | GET    | /api/admin/google/status   (Admin)     | –                    | GoogleStatusResponse   |
  * | POST   | /api/admin/google/directory-sync (Admin) | DirectorySyncRequest | DirectorySyncResponse |
@@ -55,6 +58,7 @@
  *   demo mode → `X-Demo-User: <member id>` (ignored outside demo mode)
  */
 import type {
+  AccountLinkSuggestion,
   AuditEntry,
   DirectorySyncReport,
   Client,
@@ -103,9 +107,27 @@ export interface CreateClientResponse {
 
 /** Everyone the Admin manages: CRM profiles plus Google directory entries not signed in yet. */
 export interface PeopleResponse {
+  /** Everyone, except accounts linked to another (they show on their main account's row). */
   people: StaffRecord[];
   /** When the Google directory was last synced; null = never. */
   lastDirectorySync: string | null;
+  /** Accounts that look like the same person and aren't linked yet. */
+  linkSuggestions: AccountLinkSuggestion[];
+}
+
+/** Admin: make `linkedEmail` part of the person whose main account is `mainEmail`. */
+export interface AccountLinkRequest {
+  mainEmail: string;
+  linkedEmail: string;
+}
+
+/**
+ * After signing in with a linked account: a one-time token that signs the browser in as the
+ * main account instead (`supabase.auth.verifyOtp({ type: 'magiclink', token_hash })`).
+ * `switchTo` is null when the account isn't linked to another.
+ */
+export interface LinkedSessionResponse {
+  switchTo: { mainEmail: string; tokenHash: string } | null;
 }
 
 /** apply: false → preview the changes only. */

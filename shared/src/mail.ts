@@ -33,7 +33,7 @@ export interface Mailbox {
   status: MailboxStatus;
   canRead: boolean;
   canSend: boolean;
-  /** False on internal-only domains (kinetic-flow.com): they can't email clients. */
+  /** False on internal-only domains: they can't email clients. Both company domains can today. */
   canEmailClients: boolean;
   lastSyncedAt: string | null;
 }
@@ -399,7 +399,7 @@ export function validateOutgoingEmail(input: {
   if (input.html.length > EMAIL_BODY_MAX_CHARS) throw new Error('The message is too long');
   if (!htmlToText(input.html)) throw new Error('Write a message');
 
-  // Internal-only mailboxes (kinetic-flow.com) may only write to company addresses.
+  // Internal-only mailboxes may only write to company addresses (no such domain today).
   const internal = new Set([emailDomain(mailbox.address), ...(input.internalDomains ?? [])]);
   const external = recipients.find(r => !isCompanyEmail(r) && !internal.has(emailDomain(r)));
   if (!mailbox.canEmailClients && external) {

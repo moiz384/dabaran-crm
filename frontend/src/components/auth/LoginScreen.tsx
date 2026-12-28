@@ -14,6 +14,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   authentication_failed: "We couldn't sign you in. Please try again.",
   account_not_allowed: `That account can't sign in. Use your ${COMPANY_DOMAINS_TEXT} Google account.`,
   no_access: 'Your account does not have access to the CRM yet. Please ask an Admin.',
+  linked_account:
+    "That account is linked to your main CRM account, but we couldn't open it. Please sign in with your main account.",
 };
 
 /** Shared sign-in screen for every role (Figma "00 · Shared Login"). */

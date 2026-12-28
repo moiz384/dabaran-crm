@@ -1,5 +1,11 @@
 import { Router } from 'express';
-import type { AuditResponse, MailImportRequest, OkResponse, PeopleResponse } from '@dabaran/shared';
+import type {
+  AccountLinkRequest,
+  AuditResponse,
+  MailImportRequest,
+  OkResponse,
+  PeopleResponse,
+} from '@dabaran/shared';
 import { repo } from '../http/auth';
 import { asBody, optionalBoolean, requiredString } from '../http/body';
 import { HttpError } from '../http/errors';
@@ -20,6 +26,28 @@ adminRoutes.put('/admin/mail-import', async (req, res) => {
   if (on === undefined) throw new HttpError(400, '"on" must be true or false');
   const input: MailImportRequest = { email: requiredString(body, 'email'), on };
   await repo(res).setMailImport(input.email, input.on);
+  const response: OkResponse = { ok: true };
+  res.json(response);
+});
+
+/**
+ * POST /api/admin/account-links — { mainEmail, linkedEmail }: one person's two Google accounts
+ * (same Employee ID). The linked one's Gmail comes into the main account's Inbox.
+ */
+adminRoutes.post('/admin/account-links', async (req, res) => {
+  const body = asBody(req.body);
+  const input: AccountLinkRequest = {
+    mainEmail: requiredString(body, 'mainEmail'),
+    linkedEmail: requiredString(body, 'linkedEmail'),
+  };
+  await repo(res).linkAccounts(input.mainEmail, input.linkedEmail);
+  const response: OkResponse = { ok: true };
+  res.json(response);
+});
+
+/** DELETE /api/admin/account-links/:email — undo a link (that account's mail leaves the CRM). */
+adminRoutes.delete('/admin/account-links/:email', async (req, res) => {
+  await repo(res).unlinkAccount(req.params.email);
   const response: OkResponse = { ok: true };
   res.json(response);
 });

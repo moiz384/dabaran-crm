@@ -2,7 +2,8 @@
 /**
  * The app's data hook. Loads the workspace from the backend API and exposes one action per
  * thing the user can do. After every successful action the workspace is re-fetched, so the
- * screen always shows what the server stored.
+ * screen always shows what the server stored, and while the tab is visible it is re-fetched
+ * every 30 s too, so other people's changes and new notifications appear without reloading.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -59,6 +60,22 @@ function storePersona(id: string) {
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : 'Action failed');
 
+/** How often an open, visible CRM reloads the workspace (other people's changes, new alerts). */
+const AUTO_REFRESH_MS = 30_000;
+/** Coming back to the tab reloads it if the data is older than this. */
+const STALE_AFTER_MS = 10_000;
+
+/** Expired session, or an account without CRM access: back to sign-in with the reason. */
+async function backToSignIn(status: number) {
+  await createClient()
+    .auth.signOut()
+    .catch(() => undefined);
+  location.assign(status === 403 ? '/login?error=no_access' : '/login');
+}
+
+const isSignedOut = (e: unknown) =>
+  !DEMO_MODE && e instanceof ApiError && (e.status === 401 || e.status === 403);
+
 function assignMessage(result: AssignPMResponse): string {
   return result.status === 'assigned'
     ? 'Project Manager assigned. All Senior PM alerts resolved.'
@@ -76,8 +93,20 @@ export function useCRM() {
   const personaRef = useRef(DEFAULT_PERSONA);
   const api = useMemo(() => createApiClient(() => personaRef.current), []);
 
+  // Loads can overlap (a background reload while an action reloads too): only the newest one
+  // is applied, and an unchanged workspace isn't applied at all, so nothing on screen flickers.
+  const loadSeq = useRef(0);
+  const loadedAt = useRef(0);
+  const loadedJson = useRef('');
+
   const refresh = useCallback(async () => {
+    const seq = ++loadSeq.current;
     const workspace = await api.getWorkspace();
+    if (seq !== loadSeq.current) return;
+    loadedAt.current = Date.now();
+    const json = JSON.stringify(workspace);
+    if (json === loadedJson.current) return;
+    loadedJson.current = json;
     setState(workspace.state);
     setActorIdState(workspace.actorId);
   }, [api]);
@@ -94,12 +123,8 @@ export function useCRM() {
           personaRef.current = DEFAULT_PERSONA;
           storePersona(DEFAULT_PERSONA);
           await refresh().catch(err => setError(errorText(err)));
-        } else if (!DEMO_MODE && e instanceof ApiError && (e.status === 401 || e.status === 403)) {
-          // Expired session, or an account without CRM access: back to sign-in with the reason.
-          await createClient()
-            .auth.signOut()
-            .catch(() => undefined);
-          location.assign(e.status === 403 ? '/login?error=no_access' : '/login');
+        } else if (isSignedOut(e)) {
+          await backToSignIn((e as ApiError).status);
           return;
         } else {
           setError(errorText(e));
@@ -110,6 +135,39 @@ export function useCRM() {
     }
     void load();
   }, [refresh]);
+
+  // Auto-refresh: while the tab is visible, reload every 30 s, and straight away when someone
+  // comes back to the tab or the connection returns. Quiet: a failed reload just waits for the
+  // next one. Two refusals in a row mean the session really ended (one can be a token renewal).
+  useEffect(() => {
+    if (loading) return;
+    let busy = false;
+    let refusals = 0;
+    async function reload(olderThan: number) {
+      if (busy || document.visibilityState !== 'visible') return;
+      if (Date.now() - loadedAt.current < olderThan) return;
+      busy = true;
+      try {
+        await refresh();
+        refusals = 0;
+      } catch (e) {
+        if (isSignedOut(e) && ++refusals >= 2) await backToSignIn((e as ApiError).status);
+      } finally {
+        busy = false;
+      }
+    }
+    const timer = setInterval(() => void reload(AUTO_REFRESH_MS - 1_000), 5_000);
+    const wake = () => void reload(STALE_AFTER_MS);
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('focus', wake);
+    window.addEventListener('online', wake);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', wake);
+      window.removeEventListener('focus', wake);
+      window.removeEventListener('online', wake);
+    };
+  }, [loading, refresh]);
 
   /**
    * Run an API call, then re-fetch the workspace.
@@ -194,6 +252,17 @@ export function useCRM() {
         on ? `${name}'s Gmail can be imported again` : `${name}'s Gmail is kept out of the CRM`,
       ),
 
+    /** Admin only: link a person's other Google accounts to their main one, or undo it. */
+    linkAccountsAction: async (mainEmail: string, linkedEmails: string[]) => {
+      const done = await run(async () => {
+        for (const linked of linkedEmails) await api.linkAccounts(mainEmail, linked);
+        return true;
+      }, 'Accounts linked: one person, both mailboxes in their Inbox');
+      return done === true;
+    },
+    unlinkAccountAction: async (linkedEmail: string) =>
+      (await run(() => api.unlinkAccount(linkedEmail), `${linkedEmail} unlinked`)) !== undefined,
+
     updateMemberAction: (memberId: string, changes: MemberUpdate) =>
       run(async () => (await api.updateMember(memberId, changes)).member, 'Staff details saved'),
 
@@ -247,6 +316,9 @@ export function useCRM() {
     /** Shared inbox. Each returns null on failure (the error is shown in the banner). */
     inbox: {
       load: () => act(() => api.getInbox()),
+      /** Quiet versions for auto-refresh: a missed round isn't worth a banner. */
+      reload: () => api.getInbox().catch(() => null),
+      reloadThread: (threadId: string) => api.getThread(threadId).catch(() => null),
       /** An attachment's file, or null (the reason is shown in the banner). */
       attachment: (attachmentId: string) => act(() => api.downloadAttachment(attachmentId)),
       /** For images inside emails: quiet, a missing image isn't worth a banner. */

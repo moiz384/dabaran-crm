@@ -260,7 +260,7 @@ export const dayLabel = (day: string | null | undefined) =>
  */
 export const WORKSPACE_DOMAINS = [
   { domain: 'dabaran.com', label: 'Dabaran', canEmailClients: true },
-  { domain: 'kinetic-flow.com', label: 'Kinetic Flow', canEmailClients: false },
+  { domain: 'kinetic-flow.com', label: 'Kinetic Flow', canEmailClients: true },
 ] as const;
 export type WorkspaceDomain = (typeof WORKSPACE_DOMAINS)[number]['domain'];
 
@@ -323,6 +323,71 @@ export interface StaffRecord {
    * director's mailbox with sensitive mail).
    */
   mailImport: boolean;
+  /** Their other accounts linked to this one (same person, e.g. their kinetic-flow.com address). */
+  linkedAccounts: string[];
+}
+
+/**
+ * Accounts on the two Workspaces with the same Employee ID in Google Admin: probably one
+ * person. An Admin approves the link once in People & Roles.
+ */
+export interface AccountLinkSuggestion {
+  employeeId: string;
+  accounts: { email: string; name: string; role: Role | null; status: StaffStatus }[];
+  /** Which account the CRM suggests as the main one (it keeps the person's role and records). */
+  suggestedMain: string;
+}
+
+/** One Google account as the link suggestions need it. */
+export interface LinkCandidate {
+  email: string;
+  name: string;
+  employeeId: string | null;
+  role: Role | null;
+  status: StaffStatus;
+  suspended: boolean;
+}
+
+/**
+ * Groups of accounts that share an Employee ID and aren't fully linked yet. The main account
+ * is one that already has others linked to it, else the one with the strongest CRM role, then
+ * one that has signed in, then the first Workspace domain (dabaran.com).
+ */
+export function suggestAccountLinks(
+  candidates: LinkCandidate[],
+  links: { linkedEmail: string; mainEmail: string }[],
+): AccountLinkSuggestion[] {
+  const linked = new Set(links.map(l => l.linkedEmail.toLowerCase()));
+  const mains = new Set(links.map(l => l.mainEmail.toLowerCase()));
+  const groups = new Map<string, LinkCandidate[]>();
+  for (const c of candidates) {
+    const id = c.employeeId?.trim().toLowerCase();
+    if (!id || c.suspended || linked.has(c.email.toLowerCase())) continue;
+    groups.set(id, [...(groups.get(id) ?? []), c]);
+  }
+  const strength = (r: Role | null) => (r ? ROLES.length - ROLES.indexOf(r) : 0);
+  const domainOrder = (email: string) => {
+    const i = WORKSPACE_DOMAINS.findIndex(w => w.domain === emailDomain(email));
+    return i < 0 ? WORKSPACE_DOMAINS.length : i;
+  };
+  const suggestions: AccountLinkSuggestion[] = [];
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    const ranked = [...group].sort(
+      (a, b) =>
+        Number(mains.has(b.email.toLowerCase())) - Number(mains.has(a.email.toLowerCase())) ||
+        strength(b.role) - strength(a.role) ||
+        Number(b.status === 'active') - Number(a.status === 'active') ||
+        domainOrder(a.email) - domainOrder(b.email) ||
+        a.email.localeCompare(b.email),
+    );
+    suggestions.push({
+      employeeId: group[0].employeeId!.trim(),
+      accounts: ranked.map(({ email, name, role, status }) => ({ email, name, role, status })),
+      suggestedMain: ranked[0].email,
+    });
+  }
+  return suggestions.sort((a, b) => a.accounts[0].name.localeCompare(b.accounts[0].name));
 }
 
 /** Sensitive changes recorded in the audit log (Figma A11). */
@@ -336,7 +401,9 @@ export type AuditAction =
   | 'project_created'
   | 'payment_recorded'
   | 'mail_import_off'
-  | 'mail_import_on';
+  | 'mail_import_on'
+  | 'accounts_linked'
+  | 'accounts_unlinked';
 export const AUDIT_ACTION_LABEL: Record<AuditAction, string> = {
   role_changed: 'Staff role changed',
   department_changed: 'Department changed',
@@ -348,6 +415,8 @@ export const AUDIT_ACTION_LABEL: Record<AuditAction, string> = {
   payment_recorded: 'Payment recorded',
   mail_import_off: 'Gmail kept out of the CRM',
   mail_import_on: 'Gmail import allowed again',
+  accounts_linked: 'Accounts linked',
+  accounts_unlinked: 'Accounts unlinked',
 };
 export const AUDIT_ACTIONS = Object.keys(AUDIT_ACTION_LABEL) as AuditAction[];
 export interface AuditEntry {

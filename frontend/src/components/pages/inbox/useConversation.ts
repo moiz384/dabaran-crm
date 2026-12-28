@@ -111,6 +111,21 @@ export function useConversation(
     [inbox],
   );
 
+  /** Auto-refresh: quietly reload the open conversation (e.g. a new message arrived in it). */
+  const reloadOpen = useCallback(
+    async (id: string) => {
+      if (latestRequest.current !== id) return;
+      const result = await inbox.reloadThread(id);
+      if (!result || latestRequest.current !== id) return;
+      setOpen(result);
+      if (result.thread.unread) {
+        void inbox.markRead(id);
+        changed.current({ ...result.thread, unread: false });
+      }
+    },
+    [inbox],
+  );
+
   /** Make a conversation the open one (e.g. one just sent). */
   const select = useCallback((result: ThreadResponse) => {
     latestRequest.current = result.thread.id;
@@ -199,6 +214,7 @@ export function useConversation(
     open,
     selectedId,
     openThread,
+    reloadOpen,
     select,
     close,
     show,

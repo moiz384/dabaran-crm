@@ -25,7 +25,7 @@ create table if not exists public.workspace_domains (
 );
 insert into public.workspace_domains (domain, label, can_email_clients) values
  ('dabaran.com', 'Dabaran', true),
- ('kinetic-flow.com', 'Kinetic Flow', false)
+ ('kinetic-flow.com', 'Kinetic Flow', true)
 on conflict (domain) do update
  set label = excluded.label, can_email_clients = excluded.can_email_clients;
 

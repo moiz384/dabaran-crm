@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { MailX, Plus, RefreshCw, Search } from 'lucide-react';
+import { Link2, MailX, Plus, RefreshCw, Search } from 'lucide-react';
 import {
   COMPANY_DOMAINS_TEXT,
   CRM_ROLE_GROUPS,
@@ -8,6 +8,7 @@ import {
   STAFF_DEPARTMENTS,
   STAFF_STATUS_LABEL,
   WORKSPACE_DOMAINS,
+  type AccountLinkSuggestion,
   type DirectorySyncResponse,
   type MemberUpdate,
   type PeopleResponse,
@@ -37,6 +38,8 @@ export function PeoplePage({
   loadPeople,
   onUpdateMember,
   onMailImport,
+  onLinkAccounts,
+  onUnlinkAccount,
   onViewPermissions,
   onSyncDirectory,
 }: {
@@ -44,10 +47,14 @@ export function PeoplePage({
   loadPeople: () => Promise<PeopleResponse | null>;
   onUpdateMember: (memberId: string, changes: MemberUpdate) => Promise<unknown>;
   onMailImport: (email: string, on: boolean, name: string) => Promise<unknown>;
+  /** Link `linkedEmails` to the person whose main account is `mainEmail`. */
+  onLinkAccounts: (mainEmail: string, linkedEmails: string[]) => Promise<boolean>;
+  onUnlinkAccount: (linkedEmail: string) => Promise<boolean>;
   onViewPermissions: () => void;
   onSyncDirectory: (apply: boolean) => Promise<DirectorySyncResponse | null>;
 }) {
   const [people, setPeople] = useState<StaffRecord[] | null>(null);
+  const [suggestions, setSuggestions] = useState<AccountLinkSuggestion[]>([]);
   const [lastSync, setLastSync] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [query, setQuery] = useState('');
@@ -62,6 +69,7 @@ export function PeoplePage({
     const result = await loadPeople();
     setPeople(result?.people ?? null);
     setLastSync(result?.lastDirectorySync ?? null);
+    setSuggestions(result?.linkSuggestions ?? []);
   }, [loadPeople]);
   useEffect(() => {
     void reload();
@@ -120,6 +128,15 @@ export function PeoplePage({
           </div>
         ))}
       </Card>
+
+      {suggestions.length > 0 && (
+        <LinkSuggestions
+          suggestions={suggestions}
+          onLink={async (main, others) => {
+            if (await onLinkAccounts(main, others)) await reload();
+          }}
+        />
+      )}
 
       <div className={styles.filters}>
         <div className={styles.fieldSearch}>
@@ -192,6 +209,11 @@ export function PeoplePage({
                         <small className={styles.staffMeta}>
                           {[p.jobTitle, p.email].filter(Boolean).join(' · ') || '—'}
                         </small>
+                        {p.linkedAccounts.length > 0 && (
+                          <small className={styles.linkedAccounts}>
+                            <Link2 size={12} aria-hidden /> Also {p.linkedAccounts.join(', ')}
+                          </small>
+                        )}
                         {!p.mailImport && (
                           <small className={styles.mailPrivate}>
                             <MailX size={12} aria-hidden /> Gmail not imported
@@ -256,6 +278,15 @@ export function PeoplePage({
             setManaging(null);
             await reload();
           }}
+          onUnlink={async linked => {
+            if (!(await onUnlinkAccount(linked))) return;
+            const next = {
+              ...managing,
+              linkedAccounts: managing.linkedAccounts.filter(e => e !== linked),
+            };
+            setManaging(next);
+            await reload();
+          }}
         />
       )}
       {adding && <AddTeammateModal synced={Boolean(lastSync)} onClose={() => setAdding(false)} />}
@@ -280,12 +311,14 @@ function ManageModal({
   onClose,
   onSave,
   onMailImport,
+  onUnlink,
 }: {
   person: StaffRecord;
   isSelf: boolean;
   onClose: () => void;
   onSave: (changes: MemberUpdate) => Promise<void>;
   onMailImport: (on: boolean) => Promise<void>;
+  onUnlink: (linkedEmail: string) => Promise<void>;
 }) {
   const [role, setRole] = useState<Role | ''>(person.role ?? '');
   const [department, setDepartment] = useState(person.department ?? '');
@@ -345,6 +378,9 @@ function ManageModal({
         {person.email && (
           <MailImportSetting person={person} disabled={saving} onChange={onMailImport} />
         )}
+        {person.linkedAccounts.length > 0 && (
+          <LinkedAccountsSetting person={person} disabled={saving} onUnlink={onUnlink} />
+        )}
         <div className={styles.formActions}>
           <Button secondary onClick={onClose}>
             {locked ? 'Close' : 'Cancel'}
@@ -380,12 +416,13 @@ function AddTeammateModal({ synced, onClose }: { synced: boolean; onClose: () =>
             In <strong>Google Admin</strong>, create their account on the right domain:{' '}
             {WORKSPACE_DOMAINS.map((w, i) => (
               <span key={w.domain}>
-                {i > 0 && ', '}
-                <strong>{w.domain}</strong>{' '}
-                {w.canEmailClients ? '(talks to clients)' : '(internal only)'}
+                {i > 0 && ' or '}
+                <strong>{w.domain}</strong>
               </span>
             ))}
-            .
+            . Someone with an account on both? Give both accounts the same{' '}
+            <strong>Employee ID</strong>; they&apos;re then suggested for linking here, so they get
+            one dashboard with both mailboxes.
           </li>
           <li>
             In their Google profile, fill in <strong>Job title</strong> and{' '}
@@ -475,6 +512,139 @@ function MailImportSetting({
       >
         <span />
       </button>
+    </div>
+  );
+}
+
+/**
+ * Accounts with the same Employee ID in Google Admin, probably one person. An Admin picks the
+ * main account and links them once; Employee IDs alone never link anything.
+ */
+function LinkSuggestions({
+  suggestions,
+  onLink,
+}: {
+  suggestions: AccountLinkSuggestion[];
+  onLink: (mainEmail: string, linkedEmails: string[]) => Promise<void>;
+}) {
+  return (
+    <Card className={styles.linkSuggest}>
+      <div className={styles.linkSuggestHead}>
+        <Link2 size={18} aria-hidden />
+        <div>
+          <h2>Same person, more than one account?</h2>
+          <p>
+            These accounts have the same Employee ID in Google Admin. Link them to give the person
+            one dashboard, with every mailbox in their Inbox and either account able to sign in. If
+            they aren&apos;t the same person, give them different Employee IDs in Google Admin.
+          </p>
+        </div>
+      </div>
+      {suggestions.map(s => (
+        <LinkSuggestionRow key={s.employeeId} suggestion={s} onLink={onLink} />
+      ))}
+    </Card>
+  );
+}
+
+function LinkSuggestionRow({
+  suggestion,
+  onLink,
+}: {
+  suggestion: AccountLinkSuggestion;
+  onLink: (mainEmail: string, linkedEmails: string[]) => Promise<void>;
+}) {
+  const [main, setMain] = useState(suggestion.suggestedMain);
+  const [busy, setBusy] = useState(false);
+  const others = suggestion.accounts.filter(a => a.email !== main).map(a => a.email);
+  const link = () => {
+    if (
+      !window.confirm(
+        `Link ${others.join(', ')} to ${main}?\n\nThey become one person in the CRM: ${main} keeps the role, tasks and notifications, the other account's Gmail comes into their Inbox, and signing in with either account opens the same dashboard. You can unlink them later in Manage.`,
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    void onLink(main, others).finally(() => setBusy(false));
+  };
+  return (
+    <div className={styles.linkSuggestRow}>
+      <fieldset>
+        <legend>
+          Employee ID <strong>{suggestion.employeeId}</strong> · choose the main account
+        </legend>
+        {suggestion.accounts.map(a => (
+          <label key={a.email}>
+            <input
+              type="radio"
+              name={`main-${suggestion.employeeId}`}
+              checked={main === a.email}
+              disabled={busy}
+              onChange={() => setMain(a.email)}
+            />
+            <span>
+              <strong>{a.email}</strong>
+              <small>
+                {a.name} · {roleText(a.role)} · {STAFF_STATUS_LABEL[a.status]}
+              </small>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      <Button disabled={busy} onClick={link}>
+        {busy ? 'Linking…' : 'Link accounts'}
+      </Button>
+    </div>
+  );
+}
+
+/** The person's other accounts, with Unlink. */
+function LinkedAccountsSetting({
+  person,
+  disabled,
+  onUnlink,
+}: {
+  person: StaffRecord;
+  disabled: boolean;
+  onUnlink: (linkedEmail: string) => Promise<void>;
+}) {
+  const [busy, setBusy] = useState('');
+  const unlink = (email: string) => {
+    if (
+      !window.confirm(
+        `Unlink ${email} from ${person.name}?\n\nIts Gmail leaves ${person.name}'s Inbox (nothing changes in Gmail itself), and signing in with it no longer opens ${person.name}'s dashboard. Google then decides that account's access on its own.`,
+      )
+    ) {
+      return;
+    }
+    setBusy(email);
+    void onUnlink(email).finally(() => setBusy(''));
+  };
+  return (
+    <div className={styles.alertSetting}>
+      <div>
+        <strong>Linked accounts</strong>
+        <small>
+          Same person. Their Gmail is in {person.name}&apos;s Inbox, and signing in with them opens
+          this dashboard.
+        </small>
+        <ul className={styles.linkedList}>
+          {person.linkedAccounts.map(email => (
+            <li key={email}>
+              <Link2 size={13} aria-hidden /> {email}
+              <button
+                type="button"
+                className={styles.textLink}
+                disabled={disabled || Boolean(busy)}
+                onClick={() => unlink(email)}
+              >
+                {busy === email ? 'Unlinking…' : 'Unlink'}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
     </div>
   );
 }

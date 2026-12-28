@@ -151,7 +151,7 @@ export function seedMail(now = Date.now()): DemoMail {
         displayName: OPS.name,
         kind: 'shared',
         status: 'connected',
-        canEmailClients: false,
+        canEmailClients: true,
         lastSyncedAt: ago(0.1),
         ownerId: null,
         readers: PRODUCTION,

@@ -159,7 +159,7 @@ export function mailRoutes(config: AppConfig, auth: GoogleAuth | null) {
 
   /**
    * POST /api/inbox/refresh — called while someone has their Inbox open. Connects their own
-   * mailbox (if they're in a CRM group), then imports or syncs their own and shared mailboxes
+   * mailbox (if they're in a CRM group) and their linked accounts' mailboxes, then imports or syncs their own and shared mailboxes
    * for ~30 s. The Inbox keeps calling while `remaining` is true, so a person's first import
    * happens from their own Inbox, and only for them.
    */
@@ -167,10 +167,24 @@ export function mailRoutes(config: AppConfig, auth: GoogleAuth | null) {
     const ctx = mailContext(config, auth, req, BUDGET.refresh);
     const body: RefreshInboxResponse = { remaining: false, importing: false, importedThreads: 0 };
     if (ctx) {
-      const domain = emailDomain(String(res.locals.userEmail ?? ''));
-      if (config.googleDirectoryAdmins.map(emailDomain).includes(domain)) {
-        await ensureStaffMailboxes(ctx.db, [`x@${domain}`]);
-      }
+      // Their own account's domain, and the domains of accounts linked to it (0019).
+      const email = String(res.locals.userEmail ?? '').toLowerCase();
+      const { data: links } = await ctx.db
+        .from('account_links')
+        .select('linked_email')
+        .eq('main_email', email);
+      const domains = new Set(
+        [email, ...((links ?? []) as { linked_email: string }[]).map(l => l.linked_email)].map(
+          emailDomain,
+        ),
+      );
+      const connected = config.googleDirectoryAdmins.map(emailDomain);
+      const ours = [...domains].filter(d => connected.includes(d));
+      if (ours.length)
+        await ensureStaffMailboxes(
+          ctx.db,
+          ours.map(d => `x@${d}`),
+        );
       const { mailboxes } = await repo(res).loadInbox();
       const mine = mailboxes.filter(m => m.canRead && m.status !== 'disconnected').map(m => m.id);
       if (mine.length) {

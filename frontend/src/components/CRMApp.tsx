@@ -238,6 +238,8 @@ export default function CRMApp() {
             loadPeople={store.loadPeople}
             onUpdateMember={store.updateMemberAction}
             onMailImport={store.setMailImportAction}
+            onLinkAccounts={store.linkAccountsAction}
+            onUnlinkAccount={store.unlinkAccountAction}
             onViewPermissions={() => nav.goto('roles')}
             onSyncDirectory={store.syncDirectory}
           />

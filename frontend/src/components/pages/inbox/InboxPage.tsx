@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AtSign,
   FolderKanban,
   FolderX,
   Inbox,
@@ -15,11 +16,13 @@ import {
   UserCheck,
 } from 'lucide-react';
 import {
+  emailDomain,
   inFolder,
   isBinned,
   MAIL_FOLDERS,
   type ComposeInput,
   type CRMState,
+  type Mailbox,
   type MailFolder,
   type Member,
   type ThreadAction,
@@ -60,10 +63,37 @@ const FOLDER_ICON: Record<MailFolder, typeof Inbox> = {
   all: Mails,
 };
 
+/** How often an open Inbox checks for new mail. */
+const INBOX_REFRESH_MS = 60_000;
+
 /** Wide enough to show the list and a conversation side by side. */
 const SIDE_BY_SIDE = '(min-width: 1201px)';
 
 const isLinked = (t: ThreadSummary) => Boolean(t.projectId || t.clientId);
+
+/** The account picked in the Inbox ("all", or a mailbox id), remembered on this browser. */
+const ACCOUNT_KEY = 'dabaran-crm-inbox-account';
+const ALL_ACCOUNTS = 'all';
+
+/**
+ * The mailboxes you can read, for the account switch: your own (including accounts linked to
+ * yours, e.g. your kinetic-flow.com address) first, then shared ones.
+ */
+const readableAccounts = (mailboxes: Mailbox[]) =>
+  mailboxes
+    .filter(m => m.canRead)
+    .sort(
+      (a, b) =>
+        Number(a.kind === 'shared') - Number(b.kind === 'shared') ||
+        a.address.localeCompare(b.address),
+    );
+
+/** Short name for an account on a list row: its domain when that tells them apart. */
+function accountLabel(box: Mailbox, accounts: Mailbox[]) {
+  const domain = emailDomain(box.address);
+  const unique = accounts.filter(a => emailDomain(a.address) === domain).length === 1;
+  return unique ? domain : box.address;
+}
 
 /**
  * Shared inbox (Figma W24–W26): mail folders, "Assigned to me", project and tag folders, the
@@ -85,7 +115,7 @@ export function InboxPage({
   const list = useMailList();
   const { data, setData } = list;
   const conv = useConversation(state, inbox, list);
-  const { open, selectedId, openThread } = conv;
+  const { open, selectedId, openThread, reloadOpen } = conv;
   const [folder, setFolder] = useState<Folder>(openThreadId ? 'assigned' : 'inbox');
   const [folderQuery, setFolderQuery] = useState('');
   const [query, setQuery] = useState('');
@@ -95,8 +125,37 @@ export function InboxPage({
   /** Conversations imported so far during a first import, else null. */
   const [imported, setImported] = useState<number | null>(null);
 
-  const threads = useMemo(() => data?.threads ?? [], [data]);
   const mailboxes = useMemo(() => data?.mailboxes ?? [], [data]);
+  // With more than one account (e.g. dabaran.com and kinetic-flow.com), see one at a time or all.
+  const accounts = useMemo(() => readableAccounts(mailboxes), [mailboxes]);
+  const [accountChoice, setAccountChoice] = useState(() =>
+    typeof localStorage === 'undefined'
+      ? ALL_ACCOUNTS
+      : (localStorage.getItem(ACCOUNT_KEY) ?? ALL_ACCOUNTS),
+  );
+  const switchable = accounts.length > 1;
+  const account =
+    switchable && accounts.some(a => a.id === accountChoice) ? accountChoice : ALL_ACCOUNTS;
+  const chooseAccount = (id: string) => {
+    setAccountChoice(id);
+    try {
+      localStorage.setItem(ACCOUNT_KEY, id);
+    } catch {}
+  };
+  const allThreads = useMemo(() => data?.threads ?? [], [data]);
+  const threads = useMemo(
+    () =>
+      account === ALL_ACCOUNTS
+        ? allThreads
+        : allThreads.filter(t => t.mailboxIds.includes(account)),
+    [allThreads, account],
+  );
+  /** On each row in "All accounts": which of your accounts it came to. */
+  const rowAccount = (t: ThreadSummary) => {
+    if (!switchable || account !== ALL_ACCOUNTS) return undefined;
+    const box = accounts.find(a => t.mailboxIds.includes(a.id));
+    return box ? accountLabel(box, accounts) : undefined;
+  };
   const tags = useMemo(() => data?.tags ?? [], [data]);
 
   useEffect(() => {
@@ -140,6 +199,47 @@ export function InboxPage({
     };
     // Load once when the page opens.
   }, []);
+
+  // Auto-refresh: while the Inbox is open and visible, check for new mail every minute (after
+  // the first import above has finished) and update the list, and the open conversation if a
+  // new message arrived in it. Quiet: a missed round just waits for the next one.
+  const busyImporting = useRef(true);
+  useEffect(() => {
+    busyImporting.current = checking;
+  }, [checking]);
+  // The timer reads the latest values through a ref, so re-renders don't restart it.
+  const latest = useRef({ inbox, reloadOpen, open });
+  useEffect(() => {
+    latest.current = { inbox, reloadOpen, open };
+  });
+  useEffect(() => {
+    let live = true;
+    let busy = false;
+    let checkedAt = Date.now();
+    const timer = setInterval(async () => {
+      if (busy || busyImporting.current || document.visibilityState !== 'visible') return;
+      if (Date.now() - checkedAt < INBOX_REFRESH_MS) return;
+      busy = true;
+      try {
+        const { inbox: actions } = latest.current;
+        if (!DEMO_MODE) await actions.refresh();
+        const fresh = live ? await actions.reload() : null;
+        checkedAt = Date.now();
+        if (!live || !fresh) return;
+        setData(fresh);
+        const shown = latest.current.open?.thread;
+        const now = shown && fresh.threads.find(t => t.id === shown.id);
+        if (now && now.lastMessageAt !== shown.lastMessageAt)
+          void latest.current.reloadOpen(now.id);
+      } finally {
+        busy = false;
+      }
+    }, 5_000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [setData]);
 
   /** Project folders: conversations linked to each project (not in Spam or Trash). */
   const folders = useMemo(() => {
@@ -251,6 +351,33 @@ export function InboxPage({
         {/* ── Folders ── */}
         <Card className={styles.inboxFolders}>
           <nav className={styles.folderList} aria-label="Inbox folders">
+            {switchable && (
+              <>
+                <h2 className={styles.folderSection}>Accounts</h2>
+                {[{ id: ALL_ACCOUNTS, address: 'All accounts' }, ...accounts].map(a => {
+                  const unread = allThreads.filter(
+                    t =>
+                      t.unread &&
+                      inFolder(t, 'inbox') &&
+                      (a.id === ALL_ACCOUNTS || t.mailboxIds.includes(a.id)),
+                  ).length;
+                  return (
+                    <button
+                      type="button"
+                      key={a.id}
+                      className={`${styles.folderItem} ${account === a.id ? styles.folderSelected : ''}`}
+                      aria-pressed={account === a.id}
+                      title={a.address}
+                      onClick={() => chooseAccount(a.id)}
+                    >
+                      {a.id === ALL_ACCOUNTS ? <Mails size={16} /> : <AtSign size={16} />}
+                      <span className={styles.folderName}>{a.address}</span>
+                      {unread > 0 && <small className={styles.folderCount}>{unread}</small>}
+                    </button>
+                  );
+                })}
+              </>
+            )}
             <h2 className={styles.folderSection}>Mail</h2>
             {MAIL_FOLDERS.flatMap(f => {
               const Icon = FOLDER_ICON[f.id];
@@ -340,6 +467,7 @@ export function InboxPage({
                 state={state}
                 thread={t}
                 who={whoLabel(t, ours)}
+                account={rowAccount(t)}
                 tags={tags}
                 selected={selectedId === t.id}
                 actorId={actor.id}
@@ -419,6 +547,7 @@ export function InboxPage({
         <ComposeModal
           state={state}
           mailboxes={mailboxes}
+          defaultMailboxId={account === ALL_ACCOUNTS ? null : account}
           defaultProjectId={folderProjectId(folder)}
           onClose={() => setComposing(false)}
           onSend={compose}

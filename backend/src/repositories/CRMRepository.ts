@@ -15,7 +15,7 @@ import type {
   Project,
   ProjectInput,
   ReplyInput,
-  StaffRecord,
+  PeopleResponse,
   Task,
   TaskInput,
   TaskStatus,
@@ -69,7 +69,15 @@ export interface CRMRepository {
   /** Admin only: change a staff member's role and/or department. */
   updateMember(memberId: string, changes: MemberUpdate): Promise<Member>;
   /** Admin only: everyone, including deactivated people and directory entries not signed in yet. */
-  listPeople(): Promise<{ people: StaffRecord[]; lastDirectorySync: string | null }>;
+  listPeople(): Promise<PeopleResponse>;
+  /**
+   * Admin only: `linkedEmail` becomes part of the person whose main account is `mainEmail`
+   * (both must have the same Employee ID in Google). Its own profile is switched off and its
+   * Gmail comes into the main account's Inbox.
+   */
+  linkAccounts(mainEmail: string, linkedEmail: string): Promise<void>;
+  /** Admin only: undo a link; that account's mail leaves the main account's Inbox. */
+  unlinkAccount(linkedEmail: string): Promise<void>;
   /** Throws 403 unless the member is an Admin. */
   requireAdmin(): Promise<void>;
   /**
