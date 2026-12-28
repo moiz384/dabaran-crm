@@ -67,7 +67,8 @@ export function IntegrationsPage({
             <h2>Google Workspace connection</h2>
             <p className={styles.muted}>
               Checks that the CRM can reach Google without a stored key: the server&apos;s identity,
-              the staff directory, and your own Gmail. Nothing is changed.
+              the staff directory of each Workspace (dabaran.com and kinetic-flow.com), and Gmail on
+              each. Nothing is changed.
             </p>
           </div>
           <Button secondary disabled={testing} onClick={() => void test()}>

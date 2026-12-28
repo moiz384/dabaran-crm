@@ -1,6 +1,7 @@
 import { Router, type Request } from 'express';
 import {
   emailDomain,
+  WORKSPACE_DOMAINS,
   type DirectorySyncResponse,
   type GoogleCheck,
   type GoogleStatusResponse,
@@ -35,8 +36,10 @@ export function googleRoutes(config: AppConfig, auth: GoogleAuth | null) {
   const router = Router();
 
   /**
-   * GET /api/admin/google/status — tries each link in the chain, acting as the signed-in Admin:
-   * Vercel identity → read the staff directory of their domain → read their own Gmail profile.
+   * GET /api/admin/google/status — tries each link in the chain: Vercel identity → read the staff
+   * directory of every connected Workspace (as its admin in GOOGLE_DIRECTORY_ADMINS) → read the
+   * signed-in Admin's own Gmail profile and one on each other Workspace. Workspaces missing from
+   * GOOGLE_DIRECTORY_ADMINS are listed as not connected.
    */
   router.get('/admin/google/status', async (req, res) => {
     await repo(res).requireAdmin();
@@ -74,39 +77,60 @@ export function googleRoutes(config: AppConfig, auth: GoogleAuth | null) {
     });
     if (!oidc) return send();
 
-    const email = String(res.locals.userEmail ?? '');
-    const domain = emailDomain(email);
+    const email = String(res.locals.userEmail ?? '').toLowerCase();
+    // Every Workspace the CRM reads (GOOGLE_DIRECTORY_ADMINS), each as its own admin account;
+    // the signed-in Admin's own when none is set.
+    const admins = config.googleDirectoryAdmins.length ? config.googleDirectoryAdmins : [email];
 
-    try {
-      const token = await auth.accessToken(oidc, email, [GOOGLE_SCOPES.directoryUsers]);
-      const list = await googleGet<{ users?: unknown[]; nextPageToken?: string }>(
-        `https://admin.googleapis.com/admin/directory/v1/users?domain=${encodeURIComponent(domain)}` +
-          '&maxResults=500&fields=users(primaryEmail),nextPageToken',
-        token,
-      );
-      const count = list.users?.length ?? 0;
-      checks.push({
-        label: `Staff directory · ${domain}`,
-        ok: true,
-        detail: `Read ${count}${list.nextPageToken ? '+' : ''} accounts.`,
-      });
-    } catch (e) {
-      checks.push({ label: `Staff directory · ${domain}`, ok: false, detail: reason(e) });
+    for (const admin of admins) {
+      const domain = emailDomain(admin);
+      const label = `Staff directory · ${domain}`;
+      try {
+        const token = await auth.accessToken(oidc, admin, [GOOGLE_SCOPES.directoryUsers]);
+        const list = await googleGet<{ users?: unknown[]; nextPageToken?: string }>(
+          `https://admin.googleapis.com/admin/directory/v1/users?domain=${encodeURIComponent(domain)}` +
+            '&maxResults=500&fields=users(primaryEmail),nextPageToken',
+          token,
+        );
+        const count = list.users?.length ?? 0;
+        checks.push({
+          label,
+          ok: true,
+          detail: `Read ${count}${list.nextPageToken ? '+' : ''} accounts as ${admin}.`,
+        });
+      } catch (e) {
+        checks.push({ label, ok: false, detail: `As ${admin}: ${reason(e)}` });
+      }
     }
 
-    try {
-      const token = await auth.accessToken(oidc, email, [GOOGLE_SCOPES.gmail]);
-      const profile = await googleGet<{ emailAddress: string; threadsTotal: number }>(
-        'https://gmail.googleapis.com/gmail/v1/users/me/profile',
-        token,
-      );
+    // A company Workspace missing from the setting: its staff aren't synced and its mail isn't read.
+    const connected = new Set(admins.map(emailDomain));
+    for (const w of WORKSPACE_DOMAINS) {
+      if (connected.has(w.domain)) continue;
       checks.push({
-        label: `Gmail · ${profile.emailAddress}`,
-        ok: true,
-        detail: `Mailbox reachable (${profile.threadsTotal.toLocaleString('en-US')} conversations).`,
+        label: `Staff directory · ${w.domain}`,
+        ok: false,
+        detail: `Not connected: add a ${w.domain} admin account to GOOGLE_DIRECTORY_ADMINS on the API server (comma-separated), then redeploy.`,
       });
-    } catch (e) {
-      checks.push({ label: `Gmail · ${email}`, ok: false, detail: reason(e) });
+    }
+
+    // Gmail: your own mailbox, and one mailbox on every other connected Workspace.
+    const mailboxes = [email, ...admins.filter(a => emailDomain(a) !== emailDomain(email))];
+    for (const address of mailboxes) {
+      try {
+        const token = await auth.accessToken(oidc, address, [GOOGLE_SCOPES.gmail]);
+        const profile = await googleGet<{ emailAddress: string; threadsTotal: number }>(
+          'https://gmail.googleapis.com/gmail/v1/users/me/profile',
+          token,
+        );
+        checks.push({
+          label: `Gmail · ${profile.emailAddress}`,
+          ok: true,
+          detail: `Mailbox reachable (${profile.threadsTotal.toLocaleString('en-US')} conversations).`,
+        });
+      } catch (e) {
+        checks.push({ label: `Gmail · ${address}`, ok: false, detail: reason(e) });
+      }
     }
     send();
   });
