@@ -81,6 +81,7 @@ export function useAppNavigation() {
       case 'task_updated':
       case 'task_comment':
       case 'task_mention':
+      case 'task_due':
         setPage('tasks');
         setTaskId(notice.targetId);
         break;

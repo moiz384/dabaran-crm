@@ -50,6 +50,7 @@
  * | DELETE | /api/me/avatar                         | –                    | AvatarResponse         |
  * | PUT    | /api/me/email-alerts                   | EmailAlertsRequest   | EmailAlertsRequest     |
  * | GET    | /api/cron/notification-emails (Vercel cron) | –               | –                      |
+ * | GET    | /api/cron/due-reminders    (Vercel cron) | –                  | –                      |
  * | POST   | /api/demo/reset            (demo only) | –                    | OkResponse             |
  * | POST   | /api/payment-portal/webhook            | portal event         | 501 until verified     |
  *

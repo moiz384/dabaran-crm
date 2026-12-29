@@ -6,6 +6,7 @@ import { hasBeenSynced, serviceDb, syncDirectory } from '../google/directorySync
 import { ensureStaffMailboxes, runMailSync } from '../google/mailSync';
 import { deliverNotificationEmails } from '../google/notificationEmails';
 import { HttpError } from '../http/errors';
+import { sendDueReminders } from '../jobs/dueReminders';
 import { vercelOidcToken } from './google';
 import { BUDGET, mailContext } from './mail';
 
@@ -82,6 +83,16 @@ export function cronRoutes(config: AppConfig, auth: GoogleAuth | null) {
     const ctx = mailContext(config, auth, req, BUDGET.cron);
     if (!ctx) throw new HttpError(503, 'The Google connection is not configured');
     res.json(await deliverNotificationEmails(ctx, config.appUrl));
+  });
+
+  /**
+   * GET /api/cron/due-reminders — daily at 9:00 Pakistan time: "Due tomorrow", "Due today" and
+   * "Task overdue" notifications (emailed by the job above). Safe to run again the same day.
+   */
+  router.get('/cron/due-reminders', async (req, res) => {
+    requireCron(req.header('authorization'));
+    if (config.demoMode) throw new HttpError(503, "Demo mode doesn't send reminders");
+    res.json(await sendDueReminders(serviceDb(config)));
   });
 
   return router;

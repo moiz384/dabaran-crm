@@ -372,3 +372,39 @@ test('linked accounts: suggested by matching Employee ID, strongest role as main
     false,
   );
 });
+
+test('due reminders: company day in Pakistan, and who is reminded when', () => {
+  // 20:00 UTC on 15 Dec is already 16 Dec in Pakistan (UTC+5).
+  assert.equal(d.companyToday(new Date('2026-12-15T20:00:00Z')), '2026-12-16');
+  assert.equal(d.addDays('2026-12-31', 1), '2027-01-01');
+  const task = (id: string, dueDate: string | null, status: d.TaskStatus = 'todo') => ({
+    id,
+    title: id,
+    status,
+    dueDate,
+    assigneeId: 'p',
+    projectId: 'proj',
+  });
+  const plan = d.planDueReminders({
+    today: '2026-12-15',
+    tasks: [
+      task('t1', '2026-12-16'),
+      task('t2', '2026-12-15'),
+      task('t3', '2026-12-13', 'blocked'),
+      task('t4', '2026-12-10'),
+      task('t5', null),
+      task('t6', '2026-12-14', 'completed'),
+    ],
+    pmByProject: new Map([['proj', 'm']]),
+    names: new Map([['p', 'Production']]),
+    active: new Set(['p', 'm']),
+    sent: new Set(['t2|due_today|2026-12-15']),
+  });
+  assert.deepEqual(
+    plan.map(r => [r.taskId, r.kind, r.notices.map(n => n.recipientId)]),
+    [
+      ['t1', 'due_tomorrow', ['p']],
+      ['t3', 'overdue', ['p', 'm']],
+    ],
+  );
+});

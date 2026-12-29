@@ -56,6 +56,8 @@ await write(`${OUTPUT}/config.json`, {
     { path: '/api/cron/directory-sync', schedule: '0 * * * *' },
     { path: '/api/cron/mail-sync', schedule: '*/5 * * * *' },
     { path: '/api/cron/notification-emails', schedule: '*/5 * * * *' },
+    // Due-date reminders: 04:00 UTC = 9:00 in Pakistan (no daylight saving there).
+    { path: '/api/cron/due-reminders', schedule: '0 4 * * *' },
   ],
 });
 

@@ -25,7 +25,9 @@ export type NoticeType =
   /** A new comment on a task you're on (assignee, creator, its PM, or you commented). */
   | 'task_comment'
   /** Someone @mentioned you in a task comment. */
-  | 'task_mention';
+  | 'task_mention'
+  /** A task of yours is due tomorrow, due today, or overdue (sent at 9:00 company time). */
+  | 'task_due';
 
 export interface Member {
   id: string;
@@ -257,6 +259,92 @@ export const dayLabel = (day: string | null | undefined) =>
         timeZone: 'UTC',
       })
     : 'no date';
+
+/** The company's time zone: due-date reminders go out at 9:00 here. */
+export const COMPANY_TIME_ZONE = 'Asia/Karachi';
+
+/** Today's date (YYYY-MM-DD) in the company's time zone. */
+export const companyToday = (now = new Date()) =>
+  new Intl.DateTimeFormat('en-CA', {
+    timeZone: COMPANY_TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+
+/** A YYYY-MM-DD date moved by some days. */
+export const addDays = (day: string, days: number) =>
+  new Date(Date.parse(`${day.slice(0, 10)}T00:00:00Z`) + days * 864e5).toISOString().slice(0, 10);
+
+export type DueReminderKind = 'due_tomorrow' | 'due_today' | 'overdue';
+
+/** Overdue reminders are only sent this many days late (so a missed day still gets one). */
+const OVERDUE_CATCH_UP_DAYS = 3;
+
+export interface DueReminder {
+  taskId: string;
+  kind: DueReminderKind;
+  dueDate: string;
+  notices: { recipientId: string; title: string; message: string }[];
+}
+
+/**
+ * Today's due-date reminders, each once per task and due date (`sent` holds
+ * "taskId|kind|dueDate" of those already sent; moving the due date starts again):
+ *   the day before   → the assignee: "Due tomorrow"
+ *   the due date     → the assignee: "Due today"
+ *   the day after    → the assignee and the project's PM: "Task overdue"
+ * Completed tasks are skipped, and so are people without CRM access (`active`).
+ */
+export function planDueReminders(input: {
+  today: string;
+  tasks: Pick<Task, 'id' | 'title' | 'status' | 'dueDate' | 'assigneeId' | 'projectId'>[];
+  pmByProject: ReadonlyMap<string, string | null>;
+  names: ReadonlyMap<string, string>;
+  active: ReadonlySet<string>;
+  sent: ReadonlySet<string>;
+}): DueReminder[] {
+  const { today, sent, active } = input;
+  const reminders: DueReminder[] = [];
+  for (const t of input.tasks) {
+    const due = t.dueDate?.slice(0, 10);
+    if (!due || t.status === 'completed') continue;
+    const kind: DueReminderKind | null =
+      due === addDays(today, 1)
+        ? 'due_tomorrow'
+        : due === today
+          ? 'due_today'
+          : due < today && due >= addDays(today, -OVERDUE_CATCH_UP_DAYS)
+            ? 'overdue'
+            : null;
+    if (!kind || sent.has(`${t.id}|${kind}|${due}`)) continue;
+    const day = dayLabel(due);
+    const notices: DueReminder['notices'] = [];
+    const add = (recipientId: string | null | undefined, title: string, message: string) => {
+      if (
+        recipientId &&
+        active.has(recipientId) &&
+        !notices.some(n => n.recipientId === recipientId)
+      )
+        notices.push({ recipientId, title, message });
+    };
+    if (kind === 'due_tomorrow') {
+      add(t.assigneeId, 'Due tomorrow', `"${t.title}" is due tomorrow (${day}).`);
+    } else if (kind === 'due_today') {
+      add(t.assigneeId, 'Due today', `"${t.title}" is due today (${day}).`);
+    } else {
+      add(t.assigneeId, 'Task overdue', `"${t.title}" was due ${day} and isn't completed yet.`);
+      const who = input.names.get(t.assigneeId) ?? 'the assignee';
+      add(
+        input.pmByProject.get(t.projectId),
+        'Task overdue',
+        `"${t.title}" (${who}) was due ${day} and isn't completed yet.`,
+      );
+    }
+    reminders.push({ taskId: t.id, kind, dueDate: due, notices });
+  }
+  return reminders;
+}
 
 /**
  * The company's Google Workspace domains: the only accounts that may sign in.
