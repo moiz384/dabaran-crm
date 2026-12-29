@@ -115,10 +115,54 @@ test('a status change tells the assignee, creator and PM, not whoever changed it
   state = d.addTaskActivity(state, 'p', created.task.id, '', 'completed');
   assert.equal(updates(state).length, 2);
   assert.ok(updates(state).every(n => n.title === 'Task completed'));
-  // A comment alone doesn't notify anyone.
+  // A comment notifies the others on the task (creator and PM here), not the writer.
   const before = state.notices.length;
   state = d.addTaskActivity(state, 'p', created.task.id, 'Uploaded the files');
-  assert.equal(state.notices.length, before);
+  const comments = state.notices.slice(0, state.notices.length - before);
+  assert.deepEqual(comments.map(n => n.recipientId).sort(), ['m', 's']);
+  assert.ok(comments.every(n => n.type === 'task_comment'));
+  assert.equal(comments[0].message, 'Production on "Hero banner": Uploaded the files');
+});
+
+test('@mentions: stored with the id, shown as @Name, the person is told', () => {
+  const token = d.mentionToken({ id: 'a', name: 'Admin' });
+  assert.equal(token, '@[Admin](a)');
+  const text = `Can you check this ${token}? cc @[Senior Two](s2) and ${token}`;
+  assert.deepEqual(d.mentionedIds(text), ['a', 's2']);
+  assert.equal(d.plainMentions(text), 'Can you check this @Admin? cc @Senior Two and @Admin');
+
+  let state = d.createProject(fixture(), 'm', {
+    name: 'Website',
+    clientId: 'c',
+    category: 'Development',
+    pmId: 'm',
+  }).state;
+  const created = d.createTask(state, 's', {
+    title: 'Hero banner',
+    projectId: state.projects[0].id,
+    assigneeId: 'p',
+  });
+  const before = created.state.notices.length;
+  // Production mentions the Admin (not on the task) and the PM (on it): each told once.
+  state = d.addTaskActivity(
+    created.state,
+    'p',
+    created.task.id,
+    `Blocked on access ${token} @[Manager](m) @[Production](p) @[Ghost](zz)`,
+  );
+  const sent = state.notices.slice(0, state.notices.length - before);
+  const byPerson = Object.fromEntries(sent.map(n => [n.recipientId, n.type]));
+  assert.deepEqual(byPerson, { a: 'task_mention', m: 'task_mention', s: 'task_comment' });
+  const mention = sent.find(n => n.recipientId === 'a');
+  assert.equal(mention?.title, 'Production mentioned you');
+  assert.equal(
+    mention?.message,
+    '"Hero banner": Blocked on access @Admin @Manager @Production @Ghost',
+  );
+  // Commenting again: Senior, who commented, and everyone on the task hear about the next one.
+  state = d.addTaskActivity(state, 's2', created.task.id, 'On it');
+  const next = state.notices.filter(n => n.type === 'task_comment' && n.message.includes('On it'));
+  assert.deepEqual(next.map(n => n.recipientId).sort(), ['m', 'p', 's']);
 });
 test('no payment event is processed twice, renewals attach to a project', () => {
   let state = d.createProject(fixture(), 'm', {

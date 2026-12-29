@@ -23,6 +23,7 @@ import {
   Pill,
 } from '@/components/ui';
 import { EditTaskModal } from '@/components/forms/EditRecordModals';
+import { CommentText, MentionTextarea, useMentions } from './Mentions';
 import styles from '@/styles/CRM.module.css';
 
 /** One task: purpose, description, activity feed with comment/status form, and info panel (Figma W16). */
@@ -47,6 +48,9 @@ export function TaskDetailPage({
   const [note, setNote] = useState('');
   const [status, setStatus] = useState<TaskStatus>(task.status);
   const hasChanges = note.trim() !== '' || status !== task.status;
+  // Anyone on the team can be @mentioned (not yourself); they're notified.
+  const mentionable = state.members.filter(m => m.id !== actor.id);
+  const mentions = useMentions(mentionable);
 
   const projectName = findProject(state, task.projectId)?.name;
   const activities = state.activities.filter(a => a.taskId === task.id);
@@ -54,8 +58,9 @@ export function TaskDetailPage({
   async function save(e: FormEvent) {
     e.preventDefault();
     if (!hasChanges) return;
-    await onSaveUpdate(task.id, note, status);
+    await onSaveUpdate(task.id, mentions.toMessage(note), status);
     setNote('');
+    mentions.reset();
   }
 
   return (
@@ -119,7 +124,11 @@ export function TaskDetailPage({
                       <strong>{author?.name || 'Team member'}</strong>
                       <small>{formatDate(a.createdAt)}</small>
                     </div>
-                    <p>{a.message}</p>
+                    {a.type === 'comment' ? (
+                      <CommentText text={a.message} viewerId={actor.id} />
+                    ) : (
+                      <p>{a.message}</p>
+                    )}
                   </div>
                 </div>
               );
@@ -137,15 +146,20 @@ export function TaskDetailPage({
                 ))}
               </select>
             </label>
-            <label className={styles.fieldLabel}>
-              Comment or progress note
-              <textarea
+            <div className={styles.fieldLabel}>
+              <span>Comment or progress note</span>
+              <MentionTextarea
+                label="Comment or progress note"
                 value={note}
-                onChange={e => setNote(e.target.value)}
-                rows={3}
-                placeholder="What changed, what's blocked, or what happens next?"
+                onChange={setNote}
+                members={mentionable}
+                onPick={mentions.remember}
+                placeholder="What changed, what's blocked, or what happens next? Type @ to mention someone."
               />
-            </label>
+              <small className={styles.muted}>
+                The people on this task are notified. Type @ to bring someone else in.
+              </small>
+            </div>
             <button type="submit" className={styles.btnPrimary} disabled={!hasChanges}>
               <Send size={15} /> Save update
             </button>

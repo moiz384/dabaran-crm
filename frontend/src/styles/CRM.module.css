@@ -4608,3 +4608,74 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ─── Task comments · @mentions ─────────────────────────────────────────────── */
+.mentionField {
+  position: relative;
+  width: 100%;
+}
+
+.mentionField textarea {
+  width: 100%;
+}
+
+.mentionMenu {
+  position: absolute;
+  z-index: 30;
+  left: 0;
+  top: calc(100% + 4px);
+  width: min(340px, 100%);
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  background: #fff;
+  border: 1px solid #e4e8f0;
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(23, 35, 59, 0.14);
+}
+
+.mentionMenu li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.mentionMenu li span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.mentionMenu li strong {
+  font-size: 12px;
+  color: #1c2840;
+}
+
+.mentionMenu li small {
+  font-size: 11px;
+  font-weight: 500;
+  color: #8c98a9;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mentionMenu li.mentionActive {
+  background: #f1efff;
+}
+
+.mention {
+  padding: 0 4px;
+  border-radius: 5px;
+  background: #eef0ff;
+  color: #4d45a8;
+  font-weight: 700;
+}
+
+.mentionMe {
+  background: #6655e8;
+  color: #fff;
+}

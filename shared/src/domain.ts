@@ -21,7 +21,11 @@ export type NoticeType =
   | 'task_updated'
   | 'message_received'
   /** Someone gave you an email conversation (target: the conversation). */
-  | 'email_assigned';
+  | 'email_assigned'
+  /** A new comment on a task you're on (assignee, creator, its PM, or you commented). */
+  | 'task_comment'
+  /** Someone @mentioned you in a task comment. */
+  | 'task_mention';
 
 export interface Member {
   id: string;
@@ -812,6 +816,60 @@ function notifyStatusChange(state: CRMState, actor: Member, task: Task, previous
     );
   }
 }
+/**
+ * @mentions in comments are stored as `@[Name](member id)`, so a name change or two people
+ * with the same name can't send the alert to the wrong person. Shown as "@Name".
+ */
+export const MENTION_RE = /@\[([^\]\n]{1,80})\]\(([A-Za-z0-9-]{1,64})\)/g;
+export const mentionToken = (m: Pick<Member, 'id' | 'name'>) =>
+  `@[${m.name.replace(/[\]\n]/g, ' ').trim()}](${m.id})`;
+/** The member ids mentioned in a comment, once each, in order. */
+export function mentionedIds(text: string): string[] {
+  return [...new Set([...text.matchAll(MENTION_RE)].map(m => m[2]))];
+}
+/** A comment as plain text: `@[Ayra Khan](id)` → `@Ayra Khan`. */
+export const plainMentions = (text: string) => text.replace(MENTION_RE, '@$1');
+const clipText = (s: string, max: number) =>
+  s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s;
+
+/**
+ * Same rules as notify_task_comment in 0022_comment_mentions.sql. People @mentioned get
+ * "mentioned you"; the others on the task (assignee, creator, project PM, earlier commenters)
+ * get "new comment". Never the writer, and nobody twice.
+ */
+function notifyComment(state: CRMState, actor: Member, task: Task, message: string) {
+  const text = clipText(plainMentions(message).replace(/\s+/g, ' ').trim(), 160);
+  const active = (id: string | null | undefined): id is string =>
+    Boolean(id) && id !== actor.id && state.members.some(m => m.id === id);
+  const mentioned = mentionedIds(message).filter(active);
+  for (const id of mentioned) {
+    notify(
+      state,
+      id,
+      'task_mention',
+      `${actor.name} mentioned you`,
+      `"${task.title}": ${text}`,
+      task.id,
+    );
+  }
+  const pmId = state.projects.find(p => p.id === task.projectId)?.pmId ?? null;
+  const earlier = state.activities
+    .filter(a => a.taskId === task.id && a.type === 'comment')
+    .map(a => a.actorId);
+  const others = new Set([task.assigneeId, task.createdBy, pmId, ...earlier]);
+  for (const id of others) {
+    if (!active(id) || mentioned.includes(id)) continue;
+    notify(
+      state,
+      id,
+      'task_comment',
+      'New comment',
+      `${actor.name} on "${task.title}": ${text}`,
+      task.id,
+    );
+  }
+}
+
 export function addTaskActivity(
   state: CRMState,
   actorId: string,
@@ -838,7 +896,8 @@ export function addTaskActivity(
     });
     notifyStatusChange(next, actor, task, previous);
   }
-  if (message.trim())
+  if (message.trim()) {
+    notifyComment(next, actor, task, message.trim());
     next.activities.unshift({
       id: id(),
       taskId,
@@ -847,6 +906,7 @@ export function addTaskActivity(
       message: message.trim(),
       createdAt: nowIso(),
     });
+  }
   return next;
 }
 export const PROJECT_STATUSES: ProjectStatus[] = [
