@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { AlertCircle } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { AlertCircle, Paperclip, X } from 'lucide-react';
 import {
   formatStatus,
   typedTaskDepartment,
@@ -14,6 +14,7 @@ import { Button, Modal } from '@/components/ui';
 import styles from '@/styles/CRM.module.css';
 import { DuplicateWarning } from './DuplicateWarning';
 import { TaskTypeFields, taskTypeName } from './TaskTypeFields';
+import { DriveUploadModal, fileSize } from '@/components/pages/tasks/DriveUploadModal';
 
 /** Snippets inserted by the description toolbar. */
 const MARKDOWN_SNIPPETS = [
@@ -45,6 +46,16 @@ export function TaskForm({ store, onClose }: { store: CRMController; onClose: ()
   const [taskType, setTaskType] = useState<TaskType | null>(null);
   const [taskSubtype, setTaskSubtype] = useState<LinkBuildingType | null>(null);
   const [showDuplicates, setShowDuplicates] = useState(false);
+  // Files to upload once the task exists (they go into its folder in the shared drive).
+  const [attachments, setAttachments] = useState<File[]>([]);
+  const [createdTaskId, setCreatedTaskId] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
+  const addAttachments = (files: FileList | null) => {
+    // Copy now: the picker is cleared straight after, which empties its list.
+    const picked = Array.from(files ?? []);
+    if (picked.length) setAttachments(current => [...current, ...picked]);
+  };
   const typed = typedTaskDepartment(state.projects.find(p => p.id === projectId)?.category);
 
   function pickType(type: TaskType | null, subtype: LinkBuildingType | null) {
@@ -78,7 +89,22 @@ export function TaskForm({ store, onClose }: { store: CRMController; onClose: ()
       taskSubtype: typed && taskType === 'link_building' ? taskSubtype : null,
     });
     setSaving(false);
-    if (task) onClose();
+    if (!task) return;
+    if (attachments.length) setCreatedTaskId(task.id);
+    else onClose();
+  }
+
+  // The task exists: upload its files, then they're added to it.
+  if (createdTaskId) {
+    return (
+      <DriveUploadModal
+        state={state}
+        taskId={createdTaskId}
+        initialFiles={attachments}
+        files={store.taskFiles}
+        onClose={onClose}
+      />
+    );
   }
 
   function insertSnippet(snippet: string) {
@@ -184,6 +210,64 @@ export function TaskForm({ store, onClose }: { store: CRMController; onClose: ()
               />
             </div>
           </label>
+
+          <div className={styles.fieldLabel}>
+            <span>
+              Files <small>optional</small>
+            </span>
+            <div
+              className={`${styles.formFiles} ${dragOver ? styles.formFilesOver : ''}`}
+              onDragOver={e => {
+                if (!e.dataTransfer.types.includes('Files')) return;
+                e.preventDefault();
+                setDragOver(true);
+              }}
+              onDragLeave={() => setDragOver(false)}
+              onDrop={e => {
+                e.preventDefault();
+                setDragOver(false);
+                addAttachments(e.dataTransfer.files);
+              }}
+            >
+              <Paperclip size={16} />
+              <span>
+                Drag files here or{' '}
+                <button type="button" onClick={() => picker.current?.click()}>
+                  browse
+                </button>
+                . They&apos;re uploaded to the task&apos;s Google Drive folder once it&apos;s
+                created.
+              </span>
+              <input
+                ref={picker}
+                type="file"
+                multiple
+                hidden
+                onChange={e => {
+                  addAttachments(e.target.files);
+                  e.target.value = '';
+                }}
+              />
+            </div>
+            {attachments.length > 0 && (
+              <ul className={styles.formFileList}>
+                {attachments.map((f, i) => (
+                  <li key={`${f.name}-${i}`}>
+                    <span>{f.name}</span>
+                    <small>{fileSize(f.size)}</small>
+                    <button
+                      type="button"
+                      className={styles.iconButton}
+                      aria-label={`Remove ${f.name}`}
+                      onClick={() => setAttachments(list => list.filter((_, j) => j !== i))}
+                    >
+                      <X size={14} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </div>
 
         {/* ── Side column: context + priority ── */}
@@ -217,7 +301,11 @@ export function TaskForm({ store, onClose }: { store: CRMController; onClose: ()
             Cancel
           </Button>
           <button type="submit" className={styles.btnPrimary} disabled={saving}>
-            {saving ? 'Creating…' : 'Create task'}
+            {saving
+              ? 'Creating…'
+              : attachments.length
+                ? `Create task and upload ${attachments.length === 1 ? 'file' : `${attachments.length} files`}`
+                : 'Create task'}
           </button>
         </div>
       </form>

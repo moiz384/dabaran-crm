@@ -18,6 +18,8 @@
  * | POST   | /api/tasks/:taskId/files/links         | AddTaskLinkRequest   | TaskFileResponse       |
  * | POST   | /api/tasks/:taskId/files/uploads       | StartUploadRequest   | StartUploadResponse    |
  * | PUT    | /api/file-uploads/:uploadId?offset=N   | file bytes (**)      | UploadChunkResponse    |
+ * | DELETE | /api/file-uploads/:uploadId            | –                    | OkResponse             |
+ * | POST   | /api/tasks/:taskId/files/attach        | AttachUploadsRequest | TaskFilesResponse      |
  * | DELETE | /api/task-files/:fileId                | –                    | OkResponse             |
  * | POST   | /api/clients                           | ClientInput          | CreateClientResponse   |
  * | POST   | /api/notifications/read-all            | –                    | OkResponse             |
@@ -370,8 +372,21 @@ export interface StartUploadRequest {
 export interface StartUploadResponse {
   uploadId: string;
 }
-/** `received` bytes so far; `file` once the whole file is in Drive. */
+/** A file that's in the task's Drive folder but not on the task yet. */
+export interface UploadedFile {
+  uploadId: string;
+  name: string;
+  /** Opens it in Google Drive. */
+  url: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+/** `received` bytes so far; `uploaded` once the whole file is in Drive. */
 export interface UploadChunkResponse {
   received: number;
-  file?: TaskFile;
+  uploaded?: UploadedFile;
+}
+/** Finished uploads to put on the task ("Add these files to the task"). */
+export interface AttachUploadsRequest {
+  uploadIds: string[];
 }

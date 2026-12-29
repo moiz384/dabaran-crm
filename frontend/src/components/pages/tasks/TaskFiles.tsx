@@ -6,13 +6,7 @@ import { findMember, findProject } from '@/lib/selectors';
 import type { CRMController } from '@/lib/useCRM';
 import { Button } from '@/components/ui';
 import styles from '@/styles/CRM.module.css';
-
-const size = (bytes: number | null) =>
-  bytes == null
-    ? ''
-    : bytes < 1024 * 1024
-      ? `${Math.max(1, Math.round(bytes / 1024))} KB`
-      : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+import { DriveUploadModal, fileSize as size } from './DriveUploadModal';
 
 const icon = (f: TaskFile) =>
   f.kind === 'link' ? (
@@ -23,17 +17,10 @@ const icon = (f: TaskFile) =>
     <FileText size={16} />
   );
 
-interface Sending {
-  key: string;
-  name: string;
-  size: number;
-  sent: number;
-}
-
 /**
- * Files and links on a task. Files are uploaded from the computer (button or drag and drop)
- * straight into the company shared drive, in this task's folder; links are for work that
- * lives elsewhere (a live guest post, a Sheet already in Drive).
+ * Files and links on a task. "Upload files" (or dropping files here) opens the Google Drive
+ * upload window: files go into this task's folder in the company shared drive, then are added
+ * to the task. Links are for work that lives elsewhere (a live guest post, a Sheet in Drive).
  */
 export function TaskFiles({
   state,
@@ -47,12 +34,12 @@ export function TaskFiles({
   files: CRMController['taskFiles'];
 }) {
   const [files, setFiles] = useState<TaskFile[] | null>(null);
-  const [sending, setSending] = useState<Sending[]>([]);
+  /** The upload window, with any files dropped here. */
+  const [uploading, setUploading] = useState<File[] | null>(null);
   const [linking, setLinking] = useState(false);
   const [url, setUrl] = useState('');
   const [linkName, setLinkName] = useState('');
   const [dragOver, setDragOver] = useState(false);
-  const picker = useRef<HTMLInputElement>(null);
 
   const task = state.tasks.find(t => t.id === taskId);
   const project = task ? findProject(state, task.projectId) : undefined;
@@ -82,19 +69,6 @@ export function TaskFiles({
     actor.role === 'senior_pm' ||
     project?.pmId === actor.id;
 
-  async function upload(list: FileList | File[]) {
-    // One at a time keeps each piece's progress clear and the server load low.
-    for (const file of Array.from(list)) {
-      const key = `${file.name}-${file.size}-${Date.now()}`;
-      setSending(s => [...s, { key, name: file.name, size: file.size, sent: 0 }]);
-      await api.upload(taskId, file, sent =>
-        setSending(s => s.map(x => (x.key === key ? { ...x, sent } : x))),
-      );
-      setSending(s => s.filter(x => x.key !== key));
-      await reload();
-    }
-  }
-
   async function addLink(e: FormEvent) {
     e.preventDefault();
     if (!url.trim()) return;
@@ -109,7 +83,7 @@ export function TaskFiles({
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
     setDragOver(false);
-    if (e.dataTransfer.files.length) void upload(e.dataTransfer.files);
+    if (e.dataTransfer.files.length) setUploading(Array.from(e.dataTransfer.files));
   };
 
   return (
@@ -130,7 +104,7 @@ export function TaskFiles({
             <Paperclip size={16} /> Files & links
           </h3>
           <small className={styles.muted}>
-            Drop files here or upload them. They&apos;re saved in the &quot;{SHARED_DRIVE_NAME}
+            Upload files or drop them here. They&apos;re saved in the &quot;{SHARED_DRIVE_NAME}
             &quot; shared drive, in this task&apos;s folder.
           </small>
         </div>
@@ -138,21 +112,24 @@ export function TaskFiles({
           <Button secondary onClick={() => setLinking(v => !v)}>
             <Plus size={15} /> Add link
           </Button>
-          <Button onClick={() => picker.current?.click()}>
+          <Button onClick={() => setUploading([])}>
             <Upload size={15} /> Upload files
           </Button>
-          <input
-            ref={picker}
-            type="file"
-            multiple
-            hidden
-            onChange={e => {
-              if (e.target.files?.length) void upload(e.target.files);
-              e.target.value = '';
-            }}
-          />
         </div>
       </header>
+
+      {uploading && (
+        <DriveUploadModal
+          state={state}
+          taskId={taskId}
+          initialFiles={uploading}
+          files={api}
+          onClose={() => {
+            setUploading(null);
+            void reload();
+          }}
+        />
+      )}
 
       {linking && (
         <form className={styles.taskLinkForm} onSubmit={addLink}>
@@ -177,20 +154,6 @@ export function TaskFiles({
       )}
 
       <ul className={styles.taskFileList}>
-        {sending.map(s => (
-          <li key={s.key}>
-            <Upload size={16} />
-            <div>
-              <strong>{s.name}</strong>
-              <span className={styles.uploadBar}>
-                <i style={{ width: `${Math.round((s.sent / s.size) * 100)}%` }} />
-              </span>
-              <small>
-                Uploading… {size(s.sent)} of {size(s.size)}
-              </small>
-            </div>
-          </li>
-        ))}
         {(files ?? []).map(f => (
           <li key={f.id}>
             {icon(f)}
@@ -224,7 +187,7 @@ export function TaskFiles({
             )}
           </li>
         ))}
-        {files && !files.length && !sending.length && (
+        {files && !files.length && (
           <li className={styles.taskFilesEmpty}>No files or links yet.</li>
         )}
       </ul>

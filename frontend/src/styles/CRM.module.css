@@ -3591,6 +3591,254 @@
   }
 }
 
+/* Upload to Google Drive window */
+.driveModal {
+  display: grid;
+  gap: 14px;
+  padding: 20px 28px 22px;
+}
+
+.drivePath {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #f4f6fb;
+  color: #4b5872;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.drivePath svg {
+  flex-shrink: 0;
+  color: #1a73e8;
+}
+
+.drivePath span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.drivePath span svg {
+  color: #9aa4b8;
+}
+
+.driveDrop {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 26px 16px;
+  border: 2px dashed #cfd5e6;
+  border-radius: 14px;
+  background: #fbfcff;
+  text-align: center;
+  color: #4b5872;
+  transition:
+    border-color 0.12s,
+    background 0.12s;
+}
+
+.driveDrop > svg {
+  color: #1a73e8;
+}
+
+.driveDrop strong {
+  font-size: 15px;
+  color: #1d2436;
+}
+
+.driveDrop button,
+.formFiles button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #6655e8;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.driveDrop small {
+  color: #8a95a8;
+  font-size: 12px;
+}
+
+.driveDropOver {
+  border-color: #1a73e8;
+  background: #eef4fe;
+}
+
+.driveQueue {
+  display: grid;
+  gap: 8px;
+  max-height: 300px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.driveQueue li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #e8ebf3;
+  border-radius: 10px;
+  background: #fff;
+  color: #1a73e8;
+}
+
+.driveQueue li > div {
+  display: grid;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.driveQueue strong {
+  font-size: 13.5px;
+  color: #1d2436;
+  overflow-wrap: anywhere;
+}
+
+.driveQueue small {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 12px;
+  color: #7c889c;
+}
+
+.driveQueue small button {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #6655e8;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.driveLink {
+  color: #1f7a4f !important;
+}
+
+.driveLink a {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: #1a73e8;
+  font-weight: 700;
+}
+
+.driveFailed {
+  border-color: #f2c6cd !important;
+  color: #c2415a !important;
+}
+
+.driveFailed small {
+  color: #b14459;
+}
+
+.driveExisting summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #4b5872;
+}
+
+.driveExisting ul {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.driveExisting li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.driveExisting a {
+  color: #1a73e8;
+  overflow-wrap: anywhere;
+}
+
+.driveFooter {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid #eef0f6;
+}
+
+.driveFooter > span {
+  flex: 1 1 220px;
+  font-size: 12.5px;
+}
+
+/* Create task: files to upload once the task exists */
+.formFiles {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1.5px dashed #d8dcea;
+  border-radius: 10px;
+  background: #fbfbfe;
+  color: #4b5872;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.formFilesOver {
+  border-color: #6655e8;
+  background: #f0edff;
+}
+
+.formFileList {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.formFileList li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 4px 10px;
+  border-radius: 8px;
+  background: #f4f6fb;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.formFileList li span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.formFileList li small {
+  color: #7c889c;
+}
+
 /* Task page: the next step's buttons (Submit for review, Approve, Request changes…) */
 .reviewActions {
   display: flex;

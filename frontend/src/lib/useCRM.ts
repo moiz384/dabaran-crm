@@ -309,7 +309,10 @@ export function useCRM() {
       act(() => api.directorySync(apply), apply ? 'Staff synced from Google Workspace' : undefined),
 
     /** Admin only: Gmail mailboxes (Integrations page). */
-    /** Files and links on tasks. Uploads go to the shared drive in 3 MB pieces. */
+    /**
+     * Files and links on tasks. Files are uploaded into the task's shared-drive folder in 3 MB
+     * pieces, then added to the task.
+     */
     taskFiles: {
       /** Quiet: the list reloads in the background. */
       list: (taskId: string) =>
@@ -319,34 +322,46 @@ export function useCRM() {
           .catch(() => null),
       addLink: (taskId: string, url: string, name: string) =>
         run(async () => (await api.addTaskLink(taskId, url, name)).file, 'Link added'),
-      upload: (taskId: string, file: File, onProgress: (sentBytes: number) => void) =>
-        run(async () => {
-          if (!file.size) throw new Error(`${file.name} is empty`);
-          if (file.size > UPLOAD_MAX_BYTES)
-            throw new Error(`${file.name} is over ${UPLOAD_MAX_BYTES / 1024 / 1024} MB`);
-          const { uploadId } = await api.startUpload(taskId, {
-            name: file.name,
-            sizeBytes: file.size,
-            mimeType: file.type || 'application/octet-stream',
-          });
-          let offset = 0;
-          for (;;) {
-            const piece = file.slice(offset, offset + UPLOAD_CHUNK_BYTES);
-            const sent = await api.uploadPiece(
-              uploadId,
-              offset,
-              new Blob([piece], { type: 'application/octet-stream' }),
-            );
-            if (sent.file) {
-              onProgress(file.size);
-              return sent.file;
-            }
-            // Google says how much it has; carry on from there.
-            offset = sent.received > offset ? sent.received : offset + piece.size;
-            onProgress(offset);
-            if (offset >= file.size) throw new Error(`${file.name} didn't finish uploading`);
+      /**
+       * Uploads one file into the task's Drive folder (not on the task yet). Throws on failure,
+       * so the upload window can show the reason next to that file.
+       */
+      upload: async (taskId: string, file: File, onProgress: (sentBytes: number) => void) => {
+        if (!file.size) throw new Error('This file is empty');
+        if (file.size > UPLOAD_MAX_BYTES)
+          throw new Error(`Files can be up to ${UPLOAD_MAX_BYTES / 1024 / 1024} MB`);
+        const { uploadId } = await api.startUpload(taskId, {
+          name: file.name,
+          sizeBytes: file.size,
+          mimeType: file.type || 'application/octet-stream',
+        });
+        let offset = 0;
+        for (;;) {
+          const piece = file.slice(offset, offset + UPLOAD_CHUNK_BYTES);
+          const sent = await api.uploadPiece(
+            uploadId,
+            offset,
+            new Blob([piece], { type: 'application/octet-stream' }),
+          );
+          if (sent.uploaded) {
+            onProgress(file.size);
+            return sent.uploaded;
           }
-        }, `${file.name} uploaded`),
+          // Google says how much it has; carry on from there.
+          offset = sent.received > offset ? sent.received : offset + piece.size;
+          onProgress(offset);
+          if (offset >= file.size) throw new Error("The upload didn't finish");
+        }
+      },
+      /** Quiet: discarding is tidying up. */
+      discard: (uploadId: string) => api.discardUpload(uploadId).catch(() => null),
+      attach: (taskId: string, uploadIds: string[]) =>
+        run(
+          async () => (await api.attachUploads(taskId, uploadIds)).files,
+          uploadIds.length === 1
+            ? 'File added to the task'
+            : `${uploadIds.length} files added to the task`,
+        ),
       remove: (fileId: string, name: string) =>
         run(() => api.removeTaskFile(fileId), `${name} removed`),
     },

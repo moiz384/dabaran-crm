@@ -139,6 +139,14 @@ export function createApiClient(getDemoPersona: () => string) {
         `/file-uploads/${encodeURIComponent(uploadId)}?offset=${offset}`,
         piece,
       ),
+    /** Discard an upload (a finished one goes to the shared drive's bin). */
+    discardUpload: (uploadId: string) =>
+      request<OkResponse>('DELETE', `/file-uploads/${encodeURIComponent(uploadId)}`),
+    /** Put finished uploads on the task. */
+    attachUploads: (taskId: string, uploadIds: string[]) =>
+      request<TaskFilesResponse>('POST', `/tasks/${encodeURIComponent(taskId)}/files/attach`, {
+        uploadIds,
+      }),
     removeTaskFile: (fileId: string) =>
       request<OkResponse>('DELETE', `/task-files/${encodeURIComponent(fileId)}`),
 

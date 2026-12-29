@@ -303,8 +303,52 @@ describe('demo mode API', () => {
     assert.equal((await piece(id, 0, UPLOAD_CHUNK_BYTES)).status, 409); // out of order
     const last = await piece(id, UPLOAD_CHUNK_BYTES, 10);
     assert.equal(last.status, 200);
-    assert.equal(last.body.file?.name, 'keywords.xlsx');
-    assert.equal(last.body.file?.sizeBytes, size);
+    assert.equal(last.body.uploaded?.name, 'keywords.xlsx');
+    assert.equal(last.body.uploaded?.sizeBytes, size);
+    assert.ok(last.body.uploaded?.url.startsWith('https://'));
+    assert.equal((await piece(id, UPLOAD_CHUNK_BYTES, 10)).status, 409); // already uploaded
+
+    // In Drive, not on the task until it's added.
+    assert.deepEqual(
+      (await files()).map(f => f.name),
+      ['docs.google.com/spreadsheets/d/abc'],
+    );
+    const notMine = await call('POST', '/api/tasks/task-7/files/attach', 'pm-3', {
+      uploadIds: [id],
+    });
+    assert.equal(notMine.status, 404);
+    const wrongTask = await call('POST', '/api/tasks/task-8/files/attach', 'prod-3', {
+      uploadIds: [id],
+    });
+    assert.equal(wrongTask.status, 404);
+
+    // A second upload, discarded instead.
+    const other = await call<StartUploadResponse>(
+      'POST',
+      '/api/tasks/task-7/files/uploads',
+      'prod-3',
+      { name: 'draft.txt', sizeBytes: 5 },
+    );
+    await piece(other.body.uploadId, 0, 5);
+    assert.equal(
+      (await call('DELETE', `/api/file-uploads/${other.body.uploadId}`, 'prod-3')).status,
+      200,
+    );
+
+    const attached = await call<TaskFilesResponse>(
+      'POST',
+      '/api/tasks/task-7/files/attach',
+      'prod-3',
+      {
+        uploadIds: [id],
+      },
+    );
+    assert.equal(attached.status, 200);
+    assert.equal(attached.body.files[0].name, 'keywords.xlsx');
+    assert.equal(
+      (await call('POST', '/api/tasks/task-7/files/attach', 'prod-3', { uploadIds: [id] })).status,
+      404,
+    ); // only once
 
     const tooBig = await call<ErrorResponse>('POST', '/api/tasks/task-7/files/uploads', 'prod-3', {
       name: 'huge.zip',
@@ -327,7 +371,7 @@ describe('demo mode API', () => {
     );
 
     // Someone else can't remove it; the project's PM can.
-    const fileId = last.body.file!.id;
+    const fileId = attached.body.files[0].id;
     assert.equal((await call('DELETE', `/api/task-files/${fileId}`, 'prod-1')).status, 403);
     assert.equal((await call('DELETE', `/api/task-files/${fileId}`, 'pm-3')).status, 200);
     assert.deepEqual(
