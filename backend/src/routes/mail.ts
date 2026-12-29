@@ -31,7 +31,7 @@ export const BUDGET = {
   cron: 240_000,
 };
 
-export function toStatus(b: MailboxRow): MailboxSyncStatus {
+export function toStatus(b: MailboxRow, accessCount = 0): MailboxSyncStatus {
   return {
     id: b.id,
     address: b.address,
@@ -48,6 +48,7 @@ export function toStatus(b: MailboxRow): MailboxSyncStatus {
               ? 'importing'
               : 'up_to_date',
     importedThreads: b.imported_threads ?? 0,
+    accessCount: b.kind === 'shared' ? accessCount : 0,
     lastSyncedAt: b.last_synced_at,
     error: b.sync_error,
   };
@@ -70,9 +71,16 @@ export function mailContext(
 }
 
 async function statuses(ctx: MailSyncContext): Promise<MailboxSyncStatus[]> {
-  const { data, error } = await ctx.db.from('mailboxes').select('*').order('address');
-  if (error) throw new Error(error.message);
-  return ((data ?? []) as MailboxRow[]).map(toStatus);
+  const [boxes, grants] = await Promise.all([
+    ctx.db.from('mailboxes').select('*').order('address'),
+    ctx.db.from('mailbox_permissions').select('mailbox_id').or('can_read.eq.true,can_send.eq.true'),
+  ]);
+  if (boxes.error) throw new Error(boxes.error.message);
+  const counts = new Map<string, number>();
+  for (const g of (grants.data ?? []) as { mailbox_id: string }[]) {
+    counts.set(g.mailbox_id, (counts.get(g.mailbox_id) ?? 0) + 1);
+  }
+  return ((boxes.data ?? []) as MailboxRow[]).map(b => toStatus(b, counts.get(b.id)));
 }
 
 /** Gmail mailboxes: status and import (Admins), and refreshing the inbox (everyone). */
@@ -93,8 +101,11 @@ export function mailRoutes(config: AppConfig, auth: GoogleAuth | null) {
   /** GET /api/admin/mailboxes */
   router.get('/admin/mailboxes', async (req, res) => {
     if (config.demoMode) {
-      await repo(res).requireAdmin();
-      const body: MailboxesResponse = { mailboxes: [], remaining: false };
+      // Demo mode imports nothing; it lists its sample mailboxes so access can be managed.
+      const body: MailboxesResponse = {
+        mailboxes: (await repo(res).demoMailboxes?.()) ?? [],
+        remaining: false,
+      };
       return res.json(body);
     }
     const ctx = await adminContext(req, res, 0);

@@ -403,7 +403,9 @@ export type AuditAction =
   | 'mail_import_off'
   | 'mail_import_on'
   | 'accounts_linked'
-  | 'accounts_unlinked';
+  | 'accounts_unlinked'
+  | 'mailbox_access_changed'
+  | 'mailbox_removed';
 export const AUDIT_ACTION_LABEL: Record<AuditAction, string> = {
   role_changed: 'Staff role changed',
   department_changed: 'Department changed',
@@ -417,6 +419,8 @@ export const AUDIT_ACTION_LABEL: Record<AuditAction, string> = {
   mail_import_on: 'Gmail import allowed again',
   accounts_linked: 'Accounts linked',
   accounts_unlinked: 'Accounts unlinked',
+  mailbox_access_changed: 'Shared mailbox access changed',
+  mailbox_removed: 'Shared mailbox removed',
 };
 export const AUDIT_ACTIONS = Object.keys(AUDIT_ACTION_LABEL) as AuditAction[];
 export interface AuditEntry {

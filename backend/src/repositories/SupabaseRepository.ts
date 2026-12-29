@@ -35,6 +35,8 @@ import {
   type EmailMessage,
   type InboxResponse,
   type Mailbox,
+  type MailboxAccessLevel,
+  type MailboxAccessResponse,
   type Member,
   type MemberUpdate,
   type PeopleResponse,
@@ -595,6 +597,71 @@ export class SupabaseRepository implements CRMRepository {
   async setMailImport(email: string, on: boolean): Promise<void> {
     await this.requireAdmin();
     check(await this.db.rpc('set_mail_import', { p_email: email, p_on: on }));
+  }
+
+  async mailboxAccess(mailboxId: string): Promise<MailboxAccessResponse> {
+    await this.requireAdmin();
+    const box = check(
+      await this.db
+        .from('mailboxes')
+        .select('id, address, display_name, kind')
+        .eq('id', mailboxId)
+        .maybeSingle(),
+    ) as Row | null;
+    if (!box) throw new HttpError(404, 'Mailbox not found');
+    if (box.kind !== 'shared') {
+      throw new HttpError(400, "Personal mailboxes are their owner's only");
+    }
+    const grants = (check(
+      await this.db
+        .from('mailbox_permissions')
+        .select('member_id, can_read, can_send')
+        .eq('mailbox_id', mailboxId),
+    ) ?? []) as Row[];
+    const ids = grants.filter(g => g.can_read || g.can_send).map(g => g.member_id as string);
+    const people = ids.length
+      ? ((check(await this.db.from('profiles').select('id, display_name, email').in('id', ids)) ??
+          []) as Row[])
+      : [];
+    const byId = new Map(people.map(p => [p.id as string, p]));
+    return {
+      mailboxId: box.id,
+      address: box.address,
+      displayName: box.display_name || box.address,
+      people: grants
+        .filter(g => g.can_read || g.can_send)
+        .map(g => {
+          const p = byId.get(g.member_id);
+          return {
+            memberId: g.member_id as string,
+            name: (p?.display_name || p?.email || 'Unknown') as string,
+            email: (p?.email ?? null) as string | null,
+            access: (g.can_send ? 'send' : 'read') as MailboxAccessLevel,
+          };
+        })
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    };
+  }
+
+  async setMailboxAccess(
+    mailboxId: string,
+    memberId: string,
+    access: MailboxAccessLevel | 'none',
+  ): Promise<MailboxAccessResponse> {
+    await this.requireAdmin();
+    check(
+      await this.db.rpc('set_mailbox_access', {
+        p_mailbox: mailboxId,
+        p_member: memberId,
+        p_access: access,
+      }),
+    );
+    return this.mailboxAccess(mailboxId);
+  }
+
+  async removeSharedMailbox(mailboxId: string): Promise<void> {
+    await this.requireAdmin();
+    check(await this.db.rpc('remove_shared_mailbox', { p_mailbox: mailboxId }));
   }
 
   async listAudit(): Promise<AuditEntry[]> {

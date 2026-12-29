@@ -43,6 +43,9 @@ import {
   type EmailMessage,
   type InboxResponse,
   type Mailbox,
+  type MailboxAccessLevel,
+  type MailboxAccessResponse,
+  type MailboxSyncStatus,
   type OutgoingAttachment,
   type PeopleResponse,
   type Member,
@@ -329,6 +332,100 @@ export class DemoRepository implements CRMRepository {
     this.store.accountLinks.delete(linked);
     const name = this.store.state.members.find(m => m.email?.toLowerCase() === main)?.name ?? main;
     this.audit('accounts_unlinked', name, `${linked} no longer linked to ${main}`);
+  }
+
+  /** Same rules as set_mailbox_access / remove_shared_mailbox (0021). */
+  async mailboxAccess(mailboxId: string): Promise<MailboxAccessResponse> {
+    await this.requireAdmin();
+    const box = this.sharedMailbox(mailboxId);
+    const people = this.store.state.members
+      .filter(m => box.readers.includes(m.id) || box.senders.includes(m.id))
+      .map(m => ({
+        memberId: m.id,
+        name: m.name,
+        email: m.email ?? null,
+        access: (box.senders.includes(m.id) ? 'send' : 'read') as MailboxAccessLevel,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    return { mailboxId: box.id, address: box.address, displayName: box.displayName, people };
+  }
+
+  async setMailboxAccess(
+    mailboxId: string,
+    memberId: string,
+    access: MailboxAccessLevel | 'none',
+  ): Promise<MailboxAccessResponse> {
+    await this.requireAdmin();
+    if (!['none', 'read', 'send'].includes(access)) {
+      throw new HttpError(400, 'Access must be none, read or send');
+    }
+    const box = this.sharedMailbox(mailboxId);
+    const member = this.store.state.members.find(m => m.id === memberId);
+    if (!member) throw new HttpError(400, 'Staff member not found');
+    const before = box.senders.includes(memberId)
+      ? 'send'
+      : box.readers.includes(memberId)
+        ? 'read'
+        : 'none';
+    if (before !== access) {
+      box.readers = box.readers.filter(id => id !== memberId);
+      box.senders = box.senders.filter(id => id !== memberId);
+      if (access !== 'none') box.readers.push(memberId);
+      if (access === 'send') box.senders.push(memberId);
+      const label = { none: 'no access', read: 'can read', send: 'can read and send' };
+      this.audit(
+        'mailbox_access_changed',
+        member.name,
+        `${box.address}: ${label[before]} → ${label[access]}`,
+      );
+    }
+    return this.mailboxAccess(mailboxId);
+  }
+
+  async removeSharedMailbox(mailboxId: string) {
+    await this.requireAdmin();
+    const box = this.sharedMailbox(mailboxId);
+    const mail = this.store.mail;
+    mail.mailboxes = mail.mailboxes.filter(m => m.id !== box.id);
+    for (const t of mail.threads) t.mailboxIds = t.mailboxIds.filter(id => id !== box.id);
+    // Conversations no other mailbox holds leave the CRM, unless linked to a project.
+    const gone = new Set(
+      mail.threads.filter(t => !t.mailboxIds.length && !t.projectId).map(t => t.id),
+    );
+    mail.threads = mail.threads.filter(t => !gone.has(t.id));
+    mail.messages = mail.messages.filter(m => !gone.has(m.threadId));
+    this.audit(
+      'mailbox_removed',
+      box.address,
+      'Shared mailbox removed from the CRM; its copies removed (Gmail itself untouched)',
+    );
+  }
+
+  async demoMailboxes(): Promise<MailboxSyncStatus[]> {
+    await this.requireAdmin();
+    const members = new Set(this.store.state.members.map(m => m.id));
+    return this.store.mail.mailboxes.map(m => ({
+      id: m.id,
+      address: m.address,
+      displayName: m.displayName,
+      kind: m.kind,
+      status: 'up_to_date',
+      importedThreads: this.store.mail.threads.filter(t => t.mailboxIds.includes(m.id)).length,
+      accessCount:
+        m.kind === 'shared'
+          ? new Set([...m.readers, ...m.senders].filter(id => members.has(id))).size
+          : 0,
+      lastSyncedAt: m.lastSyncedAt,
+      error: null,
+    }));
+  }
+
+  private sharedMailbox(mailboxId: string) {
+    const box = this.store.mail.mailboxes.find(m => m.id === mailboxId);
+    if (!box) throw new HttpError(404, 'Mailbox not found');
+    if (box.kind !== 'shared')
+      throw new HttpError(400, "Personal mailboxes are their owner's only");
+    return box;
   }
 
   /** Demo mode imports nothing; the choice is remembered and audited. */

@@ -8,6 +8,8 @@ import {
   DEMO_USER_HEADER,
   type AssignPMResponse,
   type AuditResponse,
+  type MailboxAccessLevel,
+  type MailboxAccessResponse,
   type AvatarResponse,
   type ClientInput,
   type ClientUpdate,
@@ -168,6 +170,20 @@ export function createApiClient(getDemoPersona: () => string) {
     syncMailboxes: () => request<MailboxesResponse>('POST', '/admin/mailboxes/sync'),
 
     /** Admin only: add a shared address such as projects@dabaran.com. */
+    /** Admin: who can use a shared mailbox, and changing it ('none' takes access away). */
+    mailboxAccess: (mailboxId: string) =>
+      request<MailboxAccessResponse>(
+        'GET',
+        `/admin/mailboxes/${encodeURIComponent(mailboxId)}/access`,
+      ),
+    setMailboxAccess: (mailboxId: string, memberId: string, access: MailboxAccessLevel | 'none') =>
+      request<MailboxAccessResponse>(
+        'PUT',
+        `/admin/mailboxes/${encodeURIComponent(mailboxId)}/access`,
+        { memberId, access },
+      ),
+    removeMailbox: (mailboxId: string) =>
+      request<OkResponse>('DELETE', `/admin/mailboxes/${encodeURIComponent(mailboxId)}`),
     addMailbox: (address: string, displayName: string) =>
       request<MailboxesResponse>('POST', '/admin/mailboxes', { address, displayName }),
 

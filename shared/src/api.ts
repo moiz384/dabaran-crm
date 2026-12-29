@@ -29,6 +29,9 @@
  * | GET    | /api/admin/mailboxes       (Admin)     | –                    | MailboxesResponse      |
  * | POST   | /api/admin/mailboxes       (Admin)     | AddMailboxRequest    | MailboxesResponse      |
  * | POST   | /api/admin/mailboxes/sync  (Admin)     | –                    | MailboxesResponse      |
+ * | GET    | /api/admin/mailboxes/:id/access (Admin) | –                   | MailboxAccessResponse  |
+ * | PUT    | /api/admin/mailboxes/:id/access (Admin) | MailboxAccessRequest | MailboxAccessResponse |
+ * | DELETE | /api/admin/mailboxes/:id   (Admin)     | –                    | OkResponse             |
  * | GET    | /api/cron/mail-sync        (Vercel cron) | –                  | MailboxesResponse      |
  * | GET    | /api/inbox                             | –                    | InboxResponse          |
  * | POST   | /api/inbox/refresh                     | –                    | RefreshInboxResponse   |
@@ -159,6 +162,8 @@ export interface MailboxSyncStatus {
    */
   status: 'waiting' | 'importing' | 'up_to_date' | 'error' | 'disconnected';
   importedThreads: number;
+  /** Shared mailboxes: how many people have access to it (personal ones: 0, they're the owner's). */
+  accessCount: number;
   lastSyncedAt: string | null;
   error: string | null;
 }
@@ -167,6 +172,27 @@ export interface MailboxesResponse {
   mailboxes: MailboxSyncStatus[];
   /** Some mailboxes still have work left (call sync again). */
   remaining: boolean;
+}
+
+/** What someone may do with a shared mailbox: read it, or read and send from it. */
+export type MailboxAccessLevel = 'read' | 'send';
+export const MAILBOX_ACCESS_LABEL: Record<MailboxAccessLevel, string> = {
+  read: 'Can read',
+  send: 'Can read and send',
+};
+
+/** Who can use one shared mailbox (Admin, Integrations → Gmail mailboxes → Manage). */
+export interface MailboxAccessResponse {
+  mailboxId: string;
+  address: string;
+  displayName: string;
+  people: { memberId: string; name: string; email: string | null; access: MailboxAccessLevel }[];
+}
+
+/** Give someone access to a shared mailbox, change it, or take it away ('none'). */
+export interface MailboxAccessRequest {
+  memberId: string;
+  access: MailboxAccessLevel | 'none';
 }
 
 /** A shared address such as projects@dabaran.com (must be a user account in Google). */

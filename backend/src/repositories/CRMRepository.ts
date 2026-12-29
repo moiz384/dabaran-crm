@@ -21,6 +21,9 @@ import type {
   TaskStatus,
   ThreadResponse,
   Mailbox,
+  MailboxAccessLevel,
+  MailboxAccessResponse,
+  MailboxSyncStatus,
   ThreadAction,
   EmailTag,
   TagColor,
@@ -85,6 +88,18 @@ export interface CRMRepository {
    * allow it again. By email, so it works before they've signed in.
    */
   setMailImport(email: string, on: boolean): Promise<void>;
+  /** Admin only: who can read, or read and send from, a shared mailbox. */
+  mailboxAccess(mailboxId: string): Promise<MailboxAccessResponse>;
+  /** Admin only: give someone access to a shared mailbox, change it, or take it away. */
+  setMailboxAccess(
+    mailboxId: string,
+    memberId: string,
+    access: MailboxAccessLevel | 'none',
+  ): Promise<MailboxAccessResponse>;
+  /** Admin only: remove a shared address and its copies from the CRM. */
+  removeSharedMailbox(mailboxId: string): Promise<void>;
+  /** Demo mode only: the sample mailboxes, for Integrations (live lists them with the secret key). */
+  demoMailboxes?(): Promise<MailboxSyncStatus[]>;
   /** Admin only: newest sensitive changes first. */
   listAudit(): Promise<AuditEntry[]>;
 

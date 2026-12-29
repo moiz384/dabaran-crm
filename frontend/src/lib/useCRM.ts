@@ -12,6 +12,7 @@ import {
   type AssignPMResponse,
   type ComposeInput,
   type CRMState,
+  type MailboxAccessLevel,
   type MemberUpdate,
   type ProjectInput,
   type ReplyInput,
@@ -311,6 +312,14 @@ export function useCRM() {
       sync: () => act(() => api.syncMailboxes()),
       add: (address: string, displayName: string) =>
         act(() => api.addMailbox(address, displayName), `${address} added`),
+      access: (mailboxId: string) => act(() => api.mailboxAccess(mailboxId)),
+      setAccess: (mailboxId: string, memberId: string, access: MailboxAccessLevel | 'none') =>
+        act(
+          () => api.setMailboxAccess(mailboxId, memberId, access),
+          access === 'none' ? 'Access removed' : 'Access saved',
+        ),
+      remove: (mailboxId: string, address: string) =>
+        act(() => api.removeMailbox(mailboxId), `${address} removed from the CRM`),
     },
 
     /** Shared inbox. Each returns null on failure (the error is shown in the banner). */

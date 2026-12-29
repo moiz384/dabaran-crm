@@ -4532,3 +4532,79 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* ─── Integrations · who can use a shared mailbox ───────────────────────────── */
+.mailboxAccess {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.mailboxAccess .textLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.accessList {
+  list-style: none;
+  margin: 0 0 18px;
+  padding: 0;
+  border: 1px solid #eef1f6;
+  border-radius: 12px;
+}
+
+.accessList li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 190px auto;
+  align-items: center;
+  gap: 14px;
+  padding: 11px 14px;
+  font-size: 12px;
+}
+
+.accessList li + li {
+  border-top: 1px solid #eef1f6;
+}
+
+.accessList li.muted {
+  display: block;
+}
+
+.accessList select {
+  height: 36px;
+}
+
+.accessAdd {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 190px auto;
+  align-items: end;
+  gap: 12px;
+}
+
+.dangerLink {
+  margin-right: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: none;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #c0392b;
+  cursor: pointer;
+}
+
+.dangerLink:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+@media (max-width: 640px) {
+  .accessList li,
+  .accessAdd {
+    grid-template-columns: 1fr;
+  }
+}

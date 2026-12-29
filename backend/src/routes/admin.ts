@@ -2,6 +2,8 @@ import { Router } from 'express';
 import type {
   AccountLinkRequest,
   AuditResponse,
+  MailboxAccessRequest,
+  MailboxAccessResponse,
   MailImportRequest,
   OkResponse,
   PeopleResponse,
@@ -48,6 +50,35 @@ adminRoutes.post('/admin/account-links', async (req, res) => {
 /** DELETE /api/admin/account-links/:email — undo a link (that account's mail leaves the CRM). */
 adminRoutes.delete('/admin/account-links/:email', async (req, res) => {
   await repo(res).unlinkAccount(req.params.email);
+  const response: OkResponse = { ok: true };
+  res.json(response);
+});
+
+/** GET /api/admin/mailboxes/:id/access — who can read, or read and send from, a shared mailbox. */
+adminRoutes.get('/admin/mailboxes/:id/access', async (req, res) => {
+  const body: MailboxAccessResponse = await repo(res).mailboxAccess(req.params.id);
+  res.json(body);
+});
+
+/** PUT /api/admin/mailboxes/:id/access — { memberId, access: 'none' | 'read' | 'send' }. */
+adminRoutes.put('/admin/mailboxes/:id/access', async (req, res) => {
+  const body = asBody(req.body);
+  const access = requiredString(body, 'access');
+  if (access !== 'none' && access !== 'read' && access !== 'send') {
+    throw new HttpError(400, '"access" must be none, read or send');
+  }
+  const input: MailboxAccessRequest = { memberId: requiredString(body, 'memberId'), access };
+  const response: MailboxAccessResponse = await repo(res).setMailboxAccess(
+    req.params.id,
+    input.memberId,
+    input.access,
+  );
+  res.json(response);
+});
+
+/** DELETE /api/admin/mailboxes/:id — remove a shared address and its copies from the CRM. */
+adminRoutes.delete('/admin/mailboxes/:id', async (req, res) => {
+  await repo(res).removeSharedMailbox(req.params.id);
   const response: OkResponse = { ok: true };
   res.json(response);
 });

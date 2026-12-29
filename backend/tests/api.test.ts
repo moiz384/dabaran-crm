@@ -18,6 +18,8 @@ import {
   type ErrorResponse,
   type GoogleStatusResponse,
   type InboxResponse,
+  type MailboxAccessResponse,
+  type MailboxesResponse,
   type PeopleResponse,
   type ThreadResponse,
   type UpdateMemberResponse,
@@ -844,6 +846,54 @@ describe('demo mode API', () => {
     const res = await call<{ switchTo: unknown }>('POST', '/api/session/linked-account', 'pm-1');
     assert.equal(res.status, 200);
     assert.equal(res.body.switchTo, null);
+  });
+
+  test('shared mailbox access: Admins choose who can read or send; recorded', async () => {
+    await call('POST', '/api/demo/reset');
+    const list = await call<MailboxesResponse>('GET', '/api/admin/mailboxes', 'admin-1');
+    const ops = list.body.mailboxes.find(m => m.id === 'mb-ops');
+    assert.equal(ops?.kind, 'shared');
+    assert.equal((await call('GET', '/api/admin/mailboxes/mb-ops/access', 'pm-1')).status, 403);
+    // Personal mailboxes stay their owner's.
+    const personal = await call('PUT', '/api/admin/mailboxes/mb-nadia/access', 'admin-1', {
+      memberId: 'pm-1',
+      access: 'read',
+    });
+    assert.equal(personal.status, 400);
+
+    // Ayra can't see the Ops conversation until she's given the mailbox.
+    const ayraSees = async () =>
+      (await call<InboxResponse>('GET', '/api/inbox', 'pm-1')).body.threads.some(
+        t => t.id === 'thread-7',
+      );
+    assert.equal(await ayraSees(), false);
+    const given = await call<MailboxAccessResponse>(
+      'PUT',
+      '/api/admin/mailboxes/mb-ops/access',
+      'admin-1',
+      { memberId: 'pm-1', access: 'send' },
+    );
+    assert.equal(given.status, 200);
+    assert.equal(given.body.people.find(p => p.memberId === 'pm-1')?.access, 'send');
+    assert.equal(await ayraSees(), true);
+    const inbox = await call<InboxResponse>('GET', '/api/inbox', 'pm-1');
+    assert.equal(inbox.body.mailboxes.find(m => m.id === 'mb-ops')?.canSend, true);
+    const audit = await call<AuditResponse>('GET', '/api/admin/audit', 'admin-1');
+    assert.equal(audit.body.entries[0].action, 'mailbox_access_changed');
+    assert.match(audit.body.entries[0].detail, /no access → can read and send/);
+
+    await call('PUT', '/api/admin/mailboxes/mb-ops/access', 'admin-1', {
+      memberId: 'pm-1',
+      access: 'none',
+    });
+    assert.equal(await ayraSees(), false);
+
+    // Removing the shared address takes its unlinked conversations out of the CRM.
+    assert.equal((await call('DELETE', '/api/admin/mailboxes/mb-ops', 'admin-1')).status, 200);
+    const after = await call<MailboxesResponse>('GET', '/api/admin/mailboxes', 'admin-1');
+    assert.ok(!after.body.mailboxes.some(m => m.id === 'mb-ops'));
+    assert.equal((await call('GET', '/api/inbox/threads/thread-7', 'prod-1')).status, 404);
+    await call('POST', '/api/demo/reset');
   });
 
   test('email alerts: each person turns their own on or off', async () => {

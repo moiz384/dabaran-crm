@@ -1,9 +1,31 @@
 import { useEffect, useRef, useState } from 'react';
-import { Mail, Plus } from 'lucide-react';
-import type { MailboxesResponse, MailboxSyncStatus } from '@dabaran/shared';
+import { Mail, Plus, Users } from 'lucide-react';
+import type {
+  MailboxAccessLevel,
+  MailboxAccessResponse,
+  MailboxesResponse,
+  MailboxSyncStatus,
+  Member,
+  OkResponse,
+} from '@dabaran/shared';
 import { DEMO_MODE } from '@/lib/config';
 import { Button, Card, Pill } from '@/components/ui';
+import { MailboxAccessModal } from './MailboxAccessModal';
 import styles from '@/styles/CRM.module.css';
+
+/** Integrations → Gmail mailboxes: what the page can do (each returns null on failure). */
+export interface MailboxActions {
+  list: () => Promise<MailboxesResponse | null>;
+  sync: () => Promise<MailboxesResponse | null>;
+  add: (address: string, displayName: string) => Promise<MailboxesResponse | null>;
+  access: (mailboxId: string) => Promise<MailboxAccessResponse | null>;
+  setAccess: (
+    mailboxId: string,
+    memberId: string,
+    access: MailboxAccessLevel | 'none',
+  ) => Promise<MailboxAccessResponse | null>;
+  remove: (mailboxId: string, address: string) => Promise<OkResponse | null>;
+}
 
 const STATUS_TEXT: Record<MailboxSyncStatus['status'], string> = {
   waiting: 'Not imported yet',
@@ -36,14 +58,14 @@ const when = (iso: string | null) =>
  * mailboxes" runs it now for shared addresses.
  */
 export function MailboxesCard({
-  onList,
-  onSync,
-  onAdd,
+  actions,
+  members,
 }: {
-  onList: () => Promise<MailboxesResponse | null>;
-  onSync: () => Promise<MailboxesResponse | null>;
-  onAdd: (address: string, displayName: string) => Promise<MailboxesResponse | null>;
+  actions: MailboxActions;
+  members: Member[];
 }) {
+  const { list: onList, sync: onSync, add: onAdd } = actions;
+  const [managing, setManaging] = useState<MailboxSyncStatus | null>(null);
   const [data, setData] = useState<MailboxesResponse | null>(null);
   const [running, setRunning] = useState(false);
   const [rounds, setRounds] = useState(0);
@@ -52,7 +74,7 @@ export function MailboxesCard({
   const [name, setName] = useState('');
 
   useEffect(() => {
-    if (!DEMO_MODE) void onList().then(setData);
+    void onList().then(setData);
     // Load once when the page opens; stop an import loop when leaving the page.
     return () => {
       stop.current = true;
@@ -137,6 +159,7 @@ export function MailboxesCard({
                 <th>MAILBOX</th>
                 <th>STATUS</th>
                 <th>CONVERSATIONS</th>
+                <th>ACCESS</th>
                 <th>LAST SYNCED</th>
               </tr>
             </thead>
@@ -155,6 +178,24 @@ export function MailboxesCard({
                     {b.error && <small className={styles.error}>{b.error}</small>}
                   </td>
                   <td>{b.importedThreads.toLocaleString('en-US')}</td>
+                  <td>
+                    {b.kind === 'shared' ? (
+                      <span className={styles.mailboxAccess}>
+                        <span>
+                          {b.accessCount} {b.accessCount === 1 ? 'person' : 'people'}
+                        </span>
+                        <button
+                          type="button"
+                          className={styles.textLink}
+                          onClick={() => setManaging(b)}
+                        >
+                          <Users size={13} /> Manage
+                        </button>
+                      </span>
+                    ) : (
+                      <span className={styles.muted}>Owner only</span>
+                    )}
+                  </td>
                   <td>{when(b.lastSyncedAt)}</td>
                 </tr>
               ))}
@@ -190,10 +231,26 @@ export function MailboxesCard({
             <Plus size={15} /> Add
           </Button>
           <small className={styles.muted}>
-            Must be a real user account in Google (not a Group). You get access to it; others are
-            given access separately.
+            Must be a real user account in Google (not a Group). You get access to it; give others
+            access with <strong>Manage</strong>.
           </small>
         </div>
+      )}
+
+      {managing && (
+        <MailboxAccessModal
+          mailbox={managing}
+          members={members}
+          actions={actions}
+          onClose={() => {
+            setManaging(null);
+            void onList().then(r => r && setData(r));
+          }}
+          onRemoved={() => {
+            setManaging(null);
+            void onList().then(r => r && setData(r));
+          }}
+        />
       )}
     </Card>
   );

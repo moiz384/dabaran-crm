@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { CheckCircle2, PlugZap, RefreshCw, ShieldCheck, XCircle } from 'lucide-react';
-import type { GoogleStatusResponse, MailboxesResponse } from '@dabaran/shared';
+import type { GoogleStatusResponse, Member } from '@dabaran/shared';
 import { Button, Card, PageHeading, Pill } from '@/components/ui';
-import { MailboxesCard } from './MailboxesCard';
+import { MailboxesCard, type MailboxActions } from './MailboxesCard';
 import styles from '@/styles/CRM.module.css';
 
 /** Connection status of each outside service (see README "Connected-service status"). */
@@ -37,13 +37,12 @@ const INTEGRATIONS = [
 export function IntegrationsPage({
   onTestGoogle,
   mailboxes,
+  members,
 }: {
   onTestGoogle: () => Promise<GoogleStatusResponse | null>;
-  mailboxes: {
-    list: () => Promise<MailboxesResponse | null>;
-    sync: () => Promise<MailboxesResponse | null>;
-    add: (address: string, displayName: string) => Promise<MailboxesResponse | null>;
-  };
+  mailboxes: MailboxActions;
+  /** Active staff, to give access to shared mailboxes. */
+  members: Member[];
 }) {
   const [result, setResult] = useState<GoogleStatusResponse | null>(null);
   const [testing, setTesting] = useState(false);
@@ -94,7 +93,7 @@ export function IntegrationsPage({
         )}
       </Card>
 
-      <MailboxesCard onList={mailboxes.list} onSync={mailboxes.sync} onAdd={mailboxes.add} />
+      <MailboxesCard actions={mailboxes} members={members} />
 
       <div className={styles.integrationsGrid}>
         {INTEGRATIONS.map(service => (
