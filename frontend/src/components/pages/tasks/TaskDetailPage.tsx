@@ -1,7 +1,13 @@
 import { useState, type FormEvent } from 'react';
-import { Pencil, Send } from 'lucide-react';
+import { Check, Pencil, RotateCcw, Send, ThumbsUp, UserCheck } from 'lucide-react';
 import {
+  canSetTaskStatus,
   formatStatus,
+  isTaskReviewer,
+  reviewRequired,
+  sendsToClient,
+  TASK_STATUS_WORDS,
+  taskTypeLabel,
   type TaskUpdate,
   type CRMState,
   type Member,
@@ -52,15 +58,44 @@ export function TaskDetailPage({
   const mentionable = state.members.filter(m => m.id !== actor.id);
   const mentions = useMentions(mentionable);
 
-  const projectName = findProject(state, task.projectId)?.name;
+  const project = findProject(state, task.projectId);
+  const projectName = project?.name;
   const activities = state.activities.filter(a => a.taskId === task.id);
+  const typeLabel = taskTypeLabel(task);
+  const [stepError, setStepError] = useState('');
+
+  // Statuses this person may choose (on SEO projects, Production submit for review instead).
+  const statusOptions = TASK_STATUS_OPTIONS.filter(
+    o => o.value === task.status || canSetTaskStatus(actor.role, project?.category, o.value),
+  );
+  // The review steps' buttons. Reviewers: the project's PM and the task's creator (or the
+  // department's Senior PMs), plus Admins and Senior PMs.
+  const manager = actor.role === 'admin' || actor.role === 'senior_pm';
+  const reviewer = isTaskReviewer(actor, task, project) || manager;
+  const allowed = (s: TaskStatus) => canSetTaskStatus(actor.role, project?.category, s);
+  const working = ['todo', 'in_progress', 'blocked', 'changes_requested'].includes(task.status);
+
+  async function record(next: TaskStatus | undefined) {
+    const ok = await onSaveUpdate(task.id, mentions.toMessage(note), next);
+    if (!ok) return;
+    setNote('');
+    setStepError('');
+    mentions.reset();
+    if (next) setStatus(next);
+  }
 
   async function save(e: FormEvent) {
     e.preventDefault();
     if (!hasChanges) return;
-    await onSaveUpdate(task.id, mentions.toMessage(note), status);
-    setNote('');
-    mentions.reset();
+    await record(status !== task.status ? status : undefined);
+  }
+
+  function step(next: TaskStatus, needsNote = false) {
+    if (needsNote && !note.trim()) {
+      setStepError('Say what needs changing in the comment box first.');
+      return;
+    }
+    void record(next);
   }
 
   return (
@@ -136,10 +171,52 @@ export function TaskDetailPage({
           </div>
 
           <form onSubmit={save} className={styles.commentForm}>
+            <div className={styles.reviewActions}>
+              {working && task.assigneeId === actor.id && (
+                <Button onClick={() => step('in_review')}>
+                  <Send size={15} /> Submit for review
+                </Button>
+              )}
+              {task.status === 'in_review' && reviewer && allowed('qa_approved') && (
+                <>
+                  <Button onClick={() => step('qa_approved')}>
+                    <ThumbsUp size={15} /> Approve (QA)
+                  </Button>
+                  <Button secondary onClick={() => step('changes_requested', true)}>
+                    <RotateCcw size={15} /> Request changes
+                  </Button>
+                </>
+              )}
+              {task.status === 'qa_approved' &&
+                (sendsToClient(actor, project) || reviewer) &&
+                allowed('sent_to_client') && (
+                  <Button onClick={() => step('sent_to_client')}>
+                    <UserCheck size={15} /> Mark as sent to client
+                  </Button>
+                )}
+              {task.status === 'sent_to_client' &&
+                (sendsToClient(actor, project) || reviewer) &&
+                allowed('completed') && (
+                  <Button onClick={() => step('completed')}>
+                    <Check size={15} /> Client approved
+                  </Button>
+                )}
+              {task.status === 'in_review' && !reviewer && (
+                <span className={styles.muted}>
+                  Waiting for review by the project&apos;s manager.
+                </span>
+              )}
+              {working && task.assigneeId === actor.id && reviewRequired(project?.category) && (
+                <span className={styles.muted}>
+                  When it&apos;s done, add the links or notes below and submit it for review.
+                </span>
+              )}
+              {stepError && <span className={styles.formError}>{stepError}</span>}
+            </div>
             <label className={styles.fieldLabel}>
               Update status
               <select value={status} onChange={e => setStatus(e.target.value as TaskStatus)}>
-                {TASK_STATUS_OPTIONS.map(o => (
+                {statusOptions.map(o => (
                   <option key={o.value} value={o.value}>
                     {o.label}
                   </option>
@@ -173,7 +250,8 @@ export function TaskDetailPage({
           </CardHeader>
           <DetailList
             items={[
-              ['Status', formatStatus(task.status)],
+              ['Status', TASK_STATUS_WORDS[task.status] ?? formatStatus(task.status)],
+              ...(typeLabel ? [['Task type', typeLabel] as [string, string]] : []),
               ['Project', projectName || '—'],
               ['Requested by', task.requestedBy || 'Not specified'],
               ['Assignee', findMember(state, task.assigneeId)?.name || '—'],

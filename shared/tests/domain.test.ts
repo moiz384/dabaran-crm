@@ -394,6 +394,11 @@ test('due reminders: company day in Pakistan, and who is reminded when', () => {
       task('t4', '2026-12-10'),
       task('t5', null),
       task('t6', '2026-12-14', 'completed'),
+      // Handed over for review: no longer late on the assignee's side.
+      task('t7', '2026-12-14', 'in_review'),
+      task('t8', '2026-12-16', 'qa_approved'),
+      // Sent back for changes: still theirs.
+      task('t9', '2026-12-15', 'changes_requested'),
     ],
     pmByProject: new Map([['proj', 'm']]),
     names: new Map([['p', 'Production']]),
@@ -405,6 +410,39 @@ test('due reminders: company day in Pakistan, and who is reminded when', () => {
     [
       ['t1', 'due_tomorrow', ['p']],
       ['t3', 'overdue', ['p', 'm']],
+      ['t9', 'due_today', ['p']],
     ],
   );
+});
+
+test('review steps: who reviews, who sends to the client, what Production may set', () => {
+  const seo = { pmId: 'm', category: 'SEO' as const };
+  const task = { createdBy: 'm', assigneeId: 'p' };
+  const exec = { id: 'p', role: 'production' as const, department: 'SEO' };
+  const manager = { id: 'm', role: 'pm' as const, department: 'SEO' };
+  const srSeo = { id: 's', role: 'senior_pm' as const, department: 'SEO' };
+  const srOther = { id: 's2', role: 'senior_pm' as const, department: 'Management' };
+
+  assert.ok(d.isTaskReviewer(manager, task, seo));
+  assert.ok(!d.isTaskReviewer(exec, task, seo)); // never your own work
+  assert.ok(!d.isTaskReviewer(srSeo, task, seo)); // the PM reviews when there is one
+  assert.ok(
+    d.isTaskReviewer(srSeo, { createdBy: 'x', assigneeId: 'p' }, { pmId: null, category: 'SEO' }),
+  );
+  assert.ok(d.sendsToClient(srSeo, seo));
+  assert.ok(!d.sendsToClient(srOther, seo));
+
+  assert.ok(d.canSetTaskStatus('production', 'SEO', 'in_review'));
+  assert.ok(!d.canSetTaskStatus('production', 'SEO', 'qa_approved'));
+  assert.ok(!d.canSetTaskStatus('production', 'SEO', 'completed'));
+  assert.ok(d.canSetTaskStatus('production', 'PPC', 'completed'));
+  assert.ok(d.canSetTaskStatus('pm', 'SEO', 'qa_approved'));
+
+  assert.equal(
+    d.taskTypeLabel({ taskType: 'link_building', taskSubtype: 'guest_post' }),
+    'Link building · Guest post',
+  );
+  assert.equal(d.taskTypeLabel({ taskType: null }), '');
+  assert.equal(d.dueState('2020-01-01', 'in_review'), 'on_track');
+  assert.equal(d.dueState('2020-01-01', 'changes_requested'), 'overdue');
 });

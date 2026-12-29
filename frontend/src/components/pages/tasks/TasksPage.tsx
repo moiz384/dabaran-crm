@@ -1,6 +1,17 @@
 import { useMemo, useState, type DragEvent } from 'react';
-import { CalendarDays, LayoutGrid, List, Plus, Search } from 'lucide-react';
-import { dueState, type CRMState, type Member, type Task, type TaskStatus } from '@dabaran/shared';
+import { CalendarDays, ClipboardCheck, LayoutGrid, List, Plus, Search, Send } from 'lucide-react';
+import {
+  canSetTaskStatus,
+  dueState,
+  isTaskReviewer,
+  sendsToClient,
+  TASK_STATUS_WORDS,
+  taskTypeLabel,
+  type CRMState,
+  type Member,
+  type Task,
+  type TaskStatus,
+} from '@dabaran/shared';
 import { formatDate } from '@/lib/format';
 import { TASK_STATUS_OPTIONS } from '@/lib/options';
 import { findClient, findMember, findProject, taskStatusLabel } from '@/lib/selectors';
@@ -18,9 +29,13 @@ const DUE_FILTERS: { value: DueFilter; label: string }[] = [
 
 const PRIORITY_LABEL = { low: 'Low', medium: 'Normal', high: 'High', urgent: 'Urgent' } as const;
 
+type Queue = 'none' | 'review' | 'client';
+
 /**
  * Tasks (Figma S04 board, P03 / R03 list): search and filters, then a board by status or a
- * table. On the board, dragging a card to To do / In progress / Completed changes its status.
+ * table. On the board, dragging a card to another column changes its status.
+ * Reviewers get "Needs your review" (work submitted to them) and Senior PMs "Ready for client"
+ * (approved work in their department). Production people start on their own tasks.
  */
 export function TasksPage({
   state,
@@ -38,15 +53,29 @@ export function TasksPage({
   const [view, setView] = useState<'board' | 'list'>('board');
   const [query, setQuery] = useState('');
   const [projectId, setProjectId] = useState('all');
-  const [assignee, setAssignee] = useState('all');
+  const [assignee, setAssignee] = useState(actor.role === 'production' ? 'me' : 'all');
+  const [queue, setQueue] = useState<Queue>('none');
   const [due, setDue] = useState<DueFilter>('all');
   const [status, setStatus] = useState('all');
   const [dragging, setDragging] = useState<string | null>(null);
   const [over, setOver] = useState<BoardColumn | null>(null);
 
+  const queues = useMemo(() => {
+    const projectOf = (t: Task) => findProject(state, t.projectId);
+    return {
+      review: state.tasks.filter(
+        t => t.status === 'in_review' && isTaskReviewer(actor, t, projectOf(t)),
+      ),
+      client: state.tasks.filter(
+        t => t.status === 'qa_approved' && sendsToClient(actor, projectOf(t)),
+      ),
+    };
+  }, [state, actor]);
+
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     const now = new Date();
+    if (queue !== 'none') return queues[queue].filter(t => !q || t.title.toLowerCase().includes(q));
     return state.tasks.filter(t => {
       const project = findProject(state, t.projectId);
       const client = project ? findClient(state, project.clientId) : undefined;
@@ -68,7 +97,15 @@ export function TasksPage({
         (view === 'board' || status === 'all' || t.status === status)
       );
     });
-  }, [state, query, projectId, assignee, due, status, view, actor.id]);
+  }, [state, query, projectId, assignee, due, status, view, actor.id, queue, queues]);
+
+  const draggedTask = dragging ? state.tasks.find(t => t.id === dragging) : undefined;
+  /** Can the card being dragged go to this column? */
+  const canDrop = (column: BoardColumn) => {
+    const next = COLUMN_STATUS[column];
+    if (!next || !draggedTask) return Boolean(next);
+    return canSetTaskStatus(actor.role, findProject(state, draggedTask.projectId)?.category, next);
+  };
 
   const drop = (column: BoardColumn) => (e: DragEvent) => {
     e.preventDefault();
@@ -78,6 +115,7 @@ export function TasksPage({
     const next = COLUMN_STATUS[column];
     const task = state.tasks.find(t => t.id === id);
     if (!task || !next || task.status === next) return;
+    if (!canSetTaskStatus(actor.role, findProject(state, task.projectId)?.category, next)) return;
     void onStatus(task.id, next);
   };
 
@@ -92,6 +130,36 @@ export function TasksPage({
           </Button>
         }
       />
+
+      {(queues.review.length > 0 || queues.client.length > 0 || queue !== 'none') && (
+        <div className={styles.reviewQueues} role="group" aria-label="Review lists">
+          <button
+            type="button"
+            aria-pressed={queue === 'review'}
+            className={queue === 'review' ? styles.reviewQueueOn : ''}
+            onClick={() => setQueue(q => (q === 'review' ? 'none' : 'review'))}
+          >
+            <ClipboardCheck size={15} /> Needs your review <b>{queues.review.length}</b>
+          </button>
+          {(queues.client.length > 0 || queue === 'client') && (
+            <button
+              type="button"
+              aria-pressed={queue === 'client'}
+              className={queue === 'client' ? styles.reviewQueueOn : ''}
+              onClick={() => setQueue(q => (q === 'client' ? 'none' : 'client'))}
+            >
+              <Send size={15} /> Ready for client <b>{queues.client.length}</b>
+            </button>
+          )}
+          {queue !== 'none' && (
+            <span className={styles.muted}>
+              {queue === 'review'
+                ? 'Work submitted to you. Open a task to approve it or ask for changes.'
+                : 'QA approved work in your department, ready to send to the client.'}
+            </span>
+          )}
+        </div>
+      )}
 
       <div className={styles.filters}>
         <div className={styles.fieldSearch}>
@@ -176,7 +244,7 @@ export function TasksPage({
         <div className={styles.board}>
           {BOARD_COLUMNS.map(col => {
             const cards = rows.filter(t => boardColumn(t) === col.id);
-            const droppable = Boolean(COLUMN_STATUS[col.id]);
+            const droppable = canDrop(col.id);
             return (
               <section
                 key={col.id}
@@ -198,7 +266,9 @@ export function TasksPage({
                 </header>
                 {over === col.id && !droppable && (
                   <p className={styles.boardHint}>
-                    Overdue follows the due date. Change the date instead.
+                    {COLUMN_STATUS[col.id]
+                      ? "The project's manager reviews this step. Move it to In review instead."
+                      : 'Overdue follows the due date. Change the date instead.'}
                   </p>
                 )}
                 <div className={styles.boardCards}>
@@ -248,6 +318,9 @@ export function TasksPage({
                 {rows.map(t => (
                   <tr key={t.id} className={styles.clickRow} onClick={() => onTask(t.id)}>
                     <td>
+                      {taskTypeLabel(t) && (
+                        <span className={styles.taskType}>{taskTypeLabel(t)}</span>
+                      )}
                       <strong>{t.title}</strong>
                     </td>
                     <td>{findProject(state, t.projectId)?.name}</td>
@@ -290,9 +363,18 @@ function TaskCard({
   const client = project ? findClient(state, project.clientId) : undefined;
   const assignee = findMember(state, task.assigneeId);
   const overdue = dueState(task.dueDate, task.status) === 'overdue';
+  const type = taskTypeLabel(task);
+  // Steps that share a column say which one they are.
+  const step =
+    task.status === 'blocked' ||
+    task.status === 'changes_requested' ||
+    task.status === 'sent_to_client'
+      ? TASK_STATUS_WORDS[task.status]
+      : null;
   return (
     <article className={styles.taskCard} draggable onDragStart={onDragStart} onDragEnd={onDragEnd}>
       <button type="button" className={styles.taskCardOpen} onClick={onOpen}>
+        {type && <span className={styles.taskType}>{type}</span>}
         <strong>{task.title}</strong>
         <small>{client?.brandName || client?.legalName || project?.name || '—'}</small>
       </button>
@@ -300,7 +382,7 @@ function TaskCard({
         <span className={overdue ? styles.taskCardLate : undefined}>
           <CalendarDays size={13} /> {task.dueDate ? formatDate(task.dueDate) : 'No date'}
         </span>
-        {task.status === 'blocked' && <Pill kind="Blocked">Blocked</Pill>}
+        {step && <Pill kind={step}>{step}</Pill>}
         <Pill kind={task.status === 'completed' ? 'Done' : PRIORITY_LABEL[task.priority]}>
           {task.status === 'completed' ? 'Done' : PRIORITY_LABEL[task.priority]}
         </Pill>

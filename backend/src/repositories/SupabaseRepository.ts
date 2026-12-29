@@ -129,6 +129,8 @@ const toTask = (r: Row): Task => ({
   plannedStart: r.planned_start,
   startedAt: r.started_at,
   dueDate: r.due_date,
+  taskType: r.task_type ?? null,
+  taskSubtype: r.task_subtype ?? null,
 });
 
 const toActivity = (r: Row): Activity => ({
@@ -345,6 +347,8 @@ export class SupabaseRepository implements CRMRepository {
           priority: input.priority || 'medium',
           planned_start: input.plannedStart || null,
           due_date: input.dueDate || null,
+          task_type: input.taskType ?? null,
+          task_subtype: input.taskType === 'link_building' ? (input.taskSubtype ?? null) : null,
         })
         .select()
         .single(),
@@ -451,6 +455,12 @@ export class SupabaseRepository implements CRMRepository {
     if (changes.plannedStart !== undefined) update.planned_start = changes.plannedStart;
     if (changes.dueDate !== undefined) update.due_date = changes.dueDate;
     if (changes.assigneeId !== undefined) update.assignee_id = changes.assigneeId;
+    if (changes.taskType !== undefined) update.task_type = changes.taskType;
+    if (changes.taskSubtype !== undefined) update.task_subtype = changes.taskSubtype;
+    // Only link building has a link type.
+    const type = changes.taskType !== undefined ? changes.taskType : task.taskType;
+    if (type !== 'link_building' && (task.taskSubtype || changes.taskSubtype))
+      update.task_subtype = null;
     const rows = check(
       await this.db.from('tasks').update(update).eq('id', taskId).select(),
     ) as Row[];

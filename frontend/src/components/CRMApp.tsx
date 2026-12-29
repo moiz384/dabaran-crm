@@ -121,6 +121,7 @@ export default function CRMApp() {
         ) : (
           <ProjectsPage
             state={state}
+            actor={actor}
             onProject={nav.openProject}
             onNew={() => nav.openModal('project')}
           />

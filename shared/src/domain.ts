@@ -1,7 +1,15 @@
 /** Core CRM contracts. No React or network dependencies; all business rules are testable. */
 export type Role = 'admin' | 'senior_pm' | 'pm' | 'production';
 export type ProjectStatus = 'planning' | 'in_progress' | 'on_hold' | 'completed';
-export type TaskStatus = 'todo' | 'in_progress' | 'blocked' | 'completed';
+export type TaskStatus =
+  | 'todo'
+  | 'in_progress'
+  | 'blocked'
+  | 'in_review'
+  | 'changes_requested'
+  | 'qa_approved'
+  | 'sent_to_client'
+  | 'completed';
 export type Priority = 'low' | 'medium' | 'high' | 'urgent';
 export type Department =
   | 'PPC'
@@ -95,6 +103,9 @@ export interface Task {
   plannedStart: string | null;
   startedAt: string | null;
   dueDate: string | null;
+  /** SEO tasks: what kind of work it is (SEO_TASK_TYPES), and for link building which kind. */
+  taskType?: TaskType | null;
+  taskSubtype?: LinkBuildingType | null;
 }
 export interface Activity {
   id: string;
@@ -155,6 +166,8 @@ export interface TaskInput {
   priority?: Priority;
   dueDate?: string | null;
   plannedStart?: string | null;
+  taskType?: TaskType | null;
+  taskSubtype?: LinkBuildingType | null;
 }
 export interface ClientInput {
   legalName: string;
@@ -185,6 +198,9 @@ export interface TaskUpdate {
   plannedStart?: string | null;
   dueDate?: string | null;
   assigneeId?: string;
+  /** null clears it. A subtype only goes with Link building. */
+  taskType?: TaskType | null;
+  taskSubtype?: LinkBuildingType | null;
 }
 
 /** Changes to a client; leave out what stays the same. */
@@ -225,7 +241,127 @@ export interface MemberUpdate {
   department?: StaffDepartment | null;
 }
 
-export const TASK_STATUSES: TaskStatus[] = ['todo', 'in_progress', 'blocked', 'completed'];
+export const TASK_STATUSES: TaskStatus[] = [
+  'todo',
+  'in_progress',
+  'blocked',
+  'in_review',
+  'changes_requested',
+  'qa_approved',
+  'sent_to_client',
+  'completed',
+];
+
+// ─── Task types (SEO) and the review steps ──────────────────────────────────
+export type TaskType =
+  | 'keyword_research'
+  | 'seo_audit'
+  | 'on_page'
+  | 'meta_tags'
+  | 'sitemap'
+  | 'link_building'
+  | 'weekly_report'
+  | 'technical_fixes';
+export type LinkBuildingType =
+  | 'editorial'
+  | 'pr'
+  | 'guest_post'
+  | 'link_insertion'
+  | 'directory'
+  | 'ugc'
+  | 'link_exchange'
+  | 'paid_link';
+/** Same lists as tasks_task_type_valid / tasks_task_subtype_valid in 0024_task_review.sql. */
+export const SEO_TASK_TYPES: { value: TaskType; label: string }[] = [
+  { value: 'keyword_research', label: 'Keyword research' },
+  { value: 'seo_audit', label: 'SEO audit' },
+  { value: 'on_page', label: 'On-page optimization' },
+  { value: 'meta_tags', label: 'Meta tags' },
+  { value: 'sitemap', label: 'Sitemap' },
+  { value: 'link_building', label: 'Link building' },
+  { value: 'weekly_report', label: 'Weekly report' },
+  { value: 'technical_fixes', label: 'Technical fixes' },
+];
+export const LINK_BUILDING_TYPES: { value: LinkBuildingType; label: string }[] = [
+  { value: 'editorial', label: 'Editorial' },
+  { value: 'pr', label: 'PR' },
+  { value: 'guest_post', label: 'Guest post' },
+  { value: 'link_insertion', label: 'Link insertion' },
+  { value: 'directory', label: 'Directory' },
+  { value: 'ugc', label: 'UGC links' },
+  { value: 'link_exchange', label: 'Link exchange' },
+  { value: 'paid_link', label: 'Paid link' },
+];
+/** Departments whose projects get a task type list. */
+export const typedTaskDepartment = (category: string | null | undefined) => category === 'SEO';
+/** "Link building · Guest post", "Keyword research", or '' when there's no type. */
+export function taskTypeLabel(task: Pick<Task, 'taskType' | 'taskSubtype'>): string {
+  const type = SEO_TASK_TYPES.find(t => t.value === task.taskType)?.label;
+  if (!type) return '';
+  const sub = LINK_BUILDING_TYPES.find(t => t.value === task.taskSubtype)?.label;
+  return sub ? `${type} · ${sub}` : type;
+}
+function validateTaskType(
+  type: TaskType | null | undefined,
+  sub: LinkBuildingType | null | undefined,
+) {
+  if (type != null && !SEO_TASK_TYPES.some(t => t.value === type))
+    throw new Error('Unknown task type');
+  if (sub != null) {
+    if (type !== 'link_building') throw new Error('Only link building tasks have a link type');
+    if (!LINK_BUILDING_TYPES.some(t => t.value === sub)) throw new Error('Unknown link type');
+  }
+}
+
+/**
+ * The assignee has handed the work over (it's with the reviewer, the client, or done), so it
+ * no longer counts as late on their side and gets no due-date reminders.
+ */
+export const DELIVERED_STATUSES: readonly string[] = [
+  'in_review',
+  'qa_approved',
+  'sent_to_client',
+  'completed',
+];
+/** Steps that review someone's work (or follow the review). */
+export const REVIEW_STATUSES: readonly TaskStatus[] = [
+  'changes_requested',
+  'qa_approved',
+  'sent_to_client',
+  'completed',
+];
+/** Projects where the work must be reviewed before it goes to the client. */
+export const reviewRequired = (category: string | null | undefined) => category === 'SEO';
+/**
+ * Same rule as guard_task_review in 0024_task_review.sql: on SEO projects, Production (SEO
+ * Executives) submit their work for review; a Manager approves it, asks for changes, sends it
+ * to the client and completes it.
+ */
+export const canSetTaskStatus = (
+  role: Role,
+  projectCategory: string | null | undefined,
+  status: TaskStatus,
+) =>
+  !(role === 'production' && reviewRequired(projectCategory) && REVIEW_STATUSES.includes(status));
+
+/**
+ * Who reviews a task in review: the project's PM and the task's creator (not the assignee),
+ * or the department's Senior PMs when the project has no PM.
+ */
+export function isTaskReviewer(
+  member: Pick<Member, 'id' | 'role' | 'department'>,
+  task: Pick<Task, 'createdBy' | 'assigneeId'>,
+  project: Pick<Project, 'pmId' | 'category'> | undefined,
+): boolean {
+  if (!project || member.id === task.assigneeId) return false;
+  if (project.pmId === member.id || task.createdBy === member.id) return true;
+  return !project.pmId && member.role === 'senior_pm' && member.department === project.category;
+}
+/** Approved work goes to the department's Senior PMs to send to the client. */
+export const sendsToClient = (
+  member: Pick<Member, 'role' | 'department'>,
+  project: Pick<Project, 'category'> | undefined,
+) => Boolean(project) && member.role === 'senior_pm' && member.department === project!.category;
 export const PRIORITIES: Priority[] = ['low', 'medium', 'high', 'urgent'];
 export const ROLE_LABEL: Record<Role, string> = {
   admin: 'Admin',
@@ -308,7 +444,7 @@ export function planDueReminders(input: {
   const reminders: DueReminder[] = [];
   for (const t of input.tasks) {
     const due = t.dueDate?.slice(0, 10);
-    if (!due || t.status === 'completed') continue;
+    if (!due || DELIVERED_STATUSES.includes(t.status)) continue;
     const kind: DueReminderKind | null =
       due === addDays(today, 1)
         ? 'due_tomorrow'
@@ -584,7 +720,7 @@ export const dueState = (
   status: string,
   now = new Date(),
 ): 'overdue' | 'due_soon' | 'on_track' => {
-  if (!dueDate || status === 'completed') return 'on_track';
+  if (!dueDate || DELIVERED_STATUSES.includes(status)) return 'on_track';
   const due = new Date(`${dueDate.slice(0, 10)}T23:59:59`);
   if (due.getTime() < now.getTime()) return 'overdue';
   if (due.getTime() - now.getTime() <= 7 * 864e5) return 'due_soon';
@@ -664,6 +800,7 @@ export function validateTaskInput(input: TaskInput): void {
   if (input.priority && !PRIORITIES.includes(input.priority)) throw new Error('Unknown priority');
   if (input.plannedStart && input.dueDate && input.plannedStart > input.dueDate)
     throw new Error('Due date must follow start date');
+  validateTaskType(input.taskType, input.taskSubtype);
 }
 export function validateClientInput(input: ClientInput): void {
   if (!input.legalName.trim()) throw new Error('Client legal name is required');
@@ -849,6 +986,8 @@ export function createTask(
     plannedStart: input.plannedStart || null,
     startedAt: null,
     dueDate: input.dueDate || null,
+    taskType: input.taskType ?? null,
+    taskSubtype: input.taskType === 'link_building' ? (input.taskSubtype ?? null) : null,
   };
   next.tasks.unshift(task);
   next.activities.unshift({
@@ -875,33 +1014,58 @@ export const TASK_STATUS_WORDS: Record<TaskStatus, string> = {
   todo: 'To do',
   in_progress: 'In progress',
   blocked: 'Blocked',
+  in_review: 'In review',
+  changes_requested: 'Changes requested',
+  qa_approved: 'QA approved',
+  sent_to_client: 'Sent to client',
   completed: 'Completed',
 };
 
 /**
- * Same rule as task_status_audit in 0014_task_status_alerts.sql: the task's assignee, its
- * creator and the project's PM are told, never the person who changed it. An unread earlier
- * status alert for the task is replaced by the new one.
+ * Same rule as task_status_audit in 0024_task_review.sql: the task's assignee, its creator and
+ * the project's PM are told, never the person who changed it. Approved work also goes to the
+ * department's Senior PMs (and work in review does when the project has no PM). An unread
+ * earlier status alert for the task is replaced by the new one.
  */
 function notifyStatusChange(state: CRMState, actor: Member, task: Task, previous: TaskStatus) {
-  const pmId = state.projects.find(p => p.id === task.projectId)?.pmId ?? null;
+  const project = state.projects.find(p => p.id === task.projectId);
+  const pmId = project?.pmId ?? null;
   for (const n of state.notices) {
     if (n.targetId === task.id && n.type === 'task_updated' && !n.readAt && !n.resolvedAt) {
       n.resolvedAt = nowIso();
     }
   }
-  const people = new Set([task.assigneeId, task.createdBy, pmId]);
+  const seniors =
+    task.status === 'qa_approved' || (task.status === 'in_review' && !pmId)
+      ? state.members
+          .filter(m => m.role === 'senior_pm' && m.department === project?.category)
+          .map(m => m.id)
+      : [];
+  const titles: Partial<Record<TaskStatus, string>> = {
+    in_review: 'Ready for review',
+    changes_requested: 'Changes requested',
+    qa_approved: 'Ready for client',
+    sent_to_client: 'Sent to client',
+    completed: 'Task completed',
+  };
+  const title = titles[task.status] ?? 'Task status changed';
+  const messages: Partial<Record<TaskStatus, string>> = {
+    in_review: `${actor.name} submitted "${task.title}" for review.`,
+    changes_requested: `${actor.name} asked for changes on "${task.title}".`,
+    qa_approved: `${actor.name} approved "${task.title}". It's ready to send to the client.`,
+    sent_to_client: `${actor.name} sent "${task.title}" to the client.`,
+  };
+  const message =
+    messages[task.status] ??
+    `${actor.name} moved "${task.title}" from ${TASK_STATUS_WORDS[previous]} to ${TASK_STATUS_WORDS[task.status]}.`;
+  const people = new Set([task.assigneeId, task.createdBy, pmId, ...seniors]);
   for (const recipientId of people) {
     if (!recipientId || recipientId === actor.id) continue;
     if (!state.members.some(m => m.id === recipientId)) continue;
-    notify(
-      state,
-      recipientId,
-      'task_updated',
-      task.status === 'completed' ? 'Task completed' : 'Task status changed',
-      `${actor.name} moved "${task.title}" from ${TASK_STATUS_WORDS[previous]} to ${TASK_STATUS_WORDS[task.status]}.`,
-      task.id,
-    );
+    // "Ready for client" is for the Senior PMs who send it; the others see "QA approved".
+    const own =
+      task.status === 'qa_approved' && !seniors.includes(recipientId) ? 'QA approved' : title;
+    notify(state, recipientId, 'task_updated', own, message, task.id);
   }
 }
 /**
@@ -971,6 +1135,11 @@ export function addTaskActivity(
   if (!task) throw new Error('Task not found');
   if (!status && !message.trim()) throw new Error('Add a comment');
   if (status && task.status !== status) {
+    const project = next.projects.find(p => p.id === task.projectId);
+    if (!canSetTaskStatus(actor.role, project?.category, status))
+      throw new Error(
+        "On SEO projects the work is reviewed first: submit it for review and the project's manager will approve it",
+      );
     const previous = task.status;
     task.status = status;
     if (status === 'in_progress' && !task.startedAt) task.startedAt = nowIso();
@@ -979,7 +1148,7 @@ export function addTaskActivity(
       taskId,
       actorId,
       type: 'status_changed',
-      message: `Changed status from ${formatStatus(previous)} to ${formatStatus(status)}`,
+      message: `Changed status from ${TASK_STATUS_WORDS[previous]} to ${TASK_STATUS_WORDS[status]}`,
       createdAt: nowIso(),
     });
     notifyStatusChange(next, actor, task, previous);
@@ -1032,6 +1201,11 @@ export function validateTaskUpdate(task: Task, changes: TaskUpdate): void {
   const start = changes.plannedStart !== undefined ? changes.plannedStart : task.plannedStart;
   const due = changes.dueDate !== undefined ? changes.dueDate : task.dueDate;
   if (start && due && start > due) throw new Error('Due date must follow start date');
+  if (changes.taskType !== undefined || changes.taskSubtype !== undefined) {
+    const type = changes.taskType !== undefined ? changes.taskType : task.taskType;
+    const sub = changes.taskSubtype !== undefined ? changes.taskSubtype : task.taskSubtype;
+    validateTaskType(type, type === 'link_building' ? sub : null);
+  }
 }
 
 export function validateClientUpdate(changes: ClientUpdate): void {
@@ -1101,6 +1275,7 @@ export function updateTask(
     throw new Error('Unknown assignee');
   const before = { ...task };
   Object.assign(task, changes, changes.title !== undefined ? { title: changes.title.trim() } : {});
+  if (task.taskType !== 'link_building' && task.taskSubtype) task.taskSubtype = null;
 
   const said: string[] = [];
   if (task.title !== before.title) said.push(`renamed it to "${task.title}"`);
@@ -1116,6 +1291,11 @@ export function updateTask(
   if (task.description !== before.description) said.push('updated the description');
   if (task.requestedBy !== before.requestedBy || task.purpose !== before.purpose)
     said.push('updated who asked for it and why');
+  if (
+    (task.taskType ?? null) !== (before.taskType ?? null) ||
+    (task.taskSubtype ?? null) !== (before.taskSubtype ?? null)
+  )
+    said.push('changed the task type');
   if (!said.length) return next;
 
   next.activities.unshift({

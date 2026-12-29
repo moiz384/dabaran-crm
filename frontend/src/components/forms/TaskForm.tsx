@@ -1,12 +1,19 @@
 import { useState } from 'react';
 import { AlertCircle } from 'lucide-react';
-import { formatStatus, type Priority } from '@dabaran/shared';
+import {
+  formatStatus,
+  typedTaskDepartment,
+  type LinkBuildingType,
+  type Priority,
+  type TaskType,
+} from '@dabaran/shared';
 import { PRIORITY_OPTIONS } from '@/lib/options';
 import { findMember, projectTitle } from '@/lib/selectors';
 import type { CRMController } from '@/lib/useCRM';
 import { Button, Modal } from '@/components/ui';
 import styles from '@/styles/CRM.module.css';
 import { DuplicateWarning } from './DuplicateWarning';
+import { TaskTypeFields, taskTypeName } from './TaskTypeFields';
 
 /** Snippets inserted by the description toolbar. */
 const MARKDOWN_SNIPPETS = [
@@ -35,7 +42,18 @@ export function TaskForm({ store, onClose }: { store: CRMController; onClose: ()
   const [priority, setPriority] = useState<Priority>('medium');
   const [plannedStart, setPlannedStart] = useState('');
   const [dueDate, setDueDate] = useState('');
+  const [taskType, setTaskType] = useState<TaskType | null>(null);
+  const [taskSubtype, setTaskSubtype] = useState<LinkBuildingType | null>(null);
   const [showDuplicates, setShowDuplicates] = useState(false);
+  const typed = typedTaskDepartment(state.projects.find(p => p.id === projectId)?.category);
+
+  function pickType(type: TaskType | null, subtype: LinkBuildingType | null) {
+    // A name the type filled in follows the type; one typed by hand stays.
+    const before = taskTypeName(taskType, taskSubtype);
+    if (!title.trim() || title === before) setTitle(taskTypeName(type, subtype));
+    setTaskType(type);
+    setTaskSubtype(subtype);
+  }
   const [saving, setSaving] = useState(false);
 
   const similarTasks = () => store.duplicates.tasks(title, projectId);
@@ -56,6 +74,8 @@ export function TaskForm({ store, onClose }: { store: CRMController; onClose: ()
       priority,
       plannedStart: plannedStart || null,
       dueDate: dueDate || null,
+      taskType: typed ? taskType : null,
+      taskSubtype: typed && taskType === 'link_building' ? taskSubtype : null,
     });
     setSaving(false);
     if (task) onClose();
@@ -109,6 +129,8 @@ export function TaskForm({ store, onClose }: { store: CRMController; onClose: ()
               </select>
             </label>
           </div>
+
+          {typed && <TaskTypeFields type={taskType} subtype={taskSubtype} onChange={pickType} />}
 
           <div className={styles.formRow}>
             <label className={styles.fieldLabel}>

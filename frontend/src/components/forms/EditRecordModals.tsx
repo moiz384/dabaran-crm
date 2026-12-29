@@ -2,18 +2,22 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import {
   canReassignProjectPM,
   DEPARTMENTS,
+  typedTaskDepartment,
   type Client,
   type ClientUpdate,
   type CRMState,
   type Department,
+  type LinkBuildingType,
   type Member,
   type Priority,
   type Project,
   type ProjectStatus,
   type ProjectUpdate,
   type Task,
+  type TaskType,
   type TaskUpdate,
 } from '@dabaran/shared';
+import { TaskTypeFields } from './TaskTypeFields';
 import { PRIORITY_OPTIONS, PROJECT_STATUS_OPTIONS } from '@/lib/options';
 import { projectManagers } from '@/lib/selectors';
 import { Button, Modal } from '@/components/ui';
@@ -214,10 +218,19 @@ export function EditTaskModal({
   const [requestedBy, setRequestedBy] = useState(task.requestedBy);
   const [purpose, setPurpose] = useState(task.purpose);
   const [description, setDescription] = useState(task.description);
+  const [taskType, setTaskType] = useState<TaskType | null>(task.taskType ?? null);
+  const [taskSubtype, setTaskSubtype] = useState<LinkBuildingType | null>(task.taskSubtype ?? null);
   const [saving, setSaving] = useState(false);
   const people = [...state.members].sort((a, b) => a.name.localeCompare(b.name));
+  const typed = typedTaskDepartment(state.projects.find(p => p.id === task.projectId)?.category);
 
-  const changes = changed<TaskUpdate>(task, {
+  const original = {
+    ...task,
+    taskType: task.taskType ?? null,
+    taskSubtype: task.taskSubtype ?? null,
+  };
+  const changes = changed<TaskUpdate>(original, {
+    ...(typed ? { taskType, taskSubtype } : {}),
     title,
     assigneeId,
     priority,
@@ -247,6 +260,16 @@ export function EditTaskModal({
         Task *
         <input required value={title} onChange={e => setTitle(e.target.value)} />
       </label>
+      {typed && (
+        <TaskTypeFields
+          type={taskType}
+          subtype={taskSubtype}
+          onChange={(type, sub) => {
+            setTaskType(type);
+            setTaskSubtype(sub);
+          }}
+        />
+      )}
       <div className={styles.formRow}>
         <label className={styles.fieldLabel}>
           Assignee

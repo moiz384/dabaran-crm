@@ -172,6 +172,88 @@ describe('demo mode API', () => {
     assert.equal(body.state.activities.filter(a => a.taskId === taskId).length, 3);
   });
 
+  test('SEO review: executives submit, the manager approves, the Sr. SEO gets it', async () => {
+    const step = (who: string, status: string, message = '') =>
+      call<ErrorResponse>('POST', '/api/tasks/task-8/activity', who, { message, status });
+    const notices = async (who: string) =>
+      (await call<WorkspaceResponse>('GET', '/api/workspace', who)).body.state.notices.filter(
+        n => n.targetId === 'task-8' && !n.resolvedAt,
+      );
+
+    // Bilal (SEO Executive) can't approve or complete his own work on an SEO project.
+    for (const status of ['qa_approved', 'completed', 'sent_to_client']) {
+      const denied = await step('prod-3', status);
+      assert.equal(denied.status, 400);
+      assert.match(denied.body.error, /submit it for review/);
+    }
+
+    // He submits it; Samira (the project's PM) is asked to review it.
+    assert.equal((await step('prod-3', 'in_review', 'Three posts live')).status, 200);
+    assert.ok((await notices('pm-3')).some(n => n.title === 'Ready for review'));
+
+    // She asks for changes; he hears about it.
+    assert.equal((await step('pm-3', 'changes_requested', 'Swap the second blog')).status, 200);
+    assert.ok((await notices('prod-3')).some(n => n.title === 'Changes requested'));
+
+    // Resubmitted and approved: the SEO Senior PM (Haris) gets it, Management's Nadia doesn't.
+    await step('prod-3', 'in_review');
+    assert.equal((await step('pm-3', 'qa_approved')).status, 200);
+    assert.ok((await notices('senior-2')).some(n => n.title === 'Ready for client'));
+    assert.ok(!(await notices('senior-1')).some(n => n.title === 'Ready for client'));
+
+    // Haris sends it to the client and completes it once they approve.
+    assert.equal((await step('senior-2', 'sent_to_client')).status, 200);
+    assert.equal((await step('senior-2', 'completed')).status, 200);
+
+    // Outside SEO, Production can still complete their own work.
+    assert.equal(
+      (await call('POST', '/api/tasks/task-6/activity', 'prod-1', { status: 'completed' })).status,
+      200,
+    );
+  });
+
+  test('SEO task types: link building has a link type, others do not', async () => {
+    const created = await call<CreateTaskResponse>('POST', '/api/tasks', 'pm-3', {
+      title: 'Guest post on a travel blog',
+      projectId: 'project-3',
+      assigneeId: 'prod-3',
+      taskType: 'link_building',
+      taskSubtype: 'guest_post',
+    });
+    assert.equal(created.status, 201);
+    assert.equal(created.body.task.taskType, 'link_building');
+    assert.equal(created.body.task.taskSubtype, 'guest_post');
+
+    // Changing the type away from link building drops the link type.
+    const edited = await call<CreateTaskResponse>(
+      'PATCH',
+      `/api/tasks/${created.body.task.id}`,
+      'pm-3',
+      { taskType: 'meta_tags' },
+    );
+    assert.equal(edited.status, 200);
+    assert.equal(edited.body.task.taskType, 'meta_tags');
+    assert.equal(edited.body.task.taskSubtype, null);
+
+    const wrongPair = await call<ErrorResponse>('POST', '/api/tasks', 'pm-3', {
+      title: 'Audit',
+      projectId: 'project-3',
+      assigneeId: 'prod-3',
+      taskType: 'seo_audit',
+      taskSubtype: 'guest_post',
+    });
+    assert.equal(wrongPair.status, 400);
+    assert.match(wrongPair.body.error, /link type/);
+
+    const unknown = await call<ErrorResponse>('POST', '/api/tasks', 'pm-3', {
+      title: 'x',
+      projectId: 'project-3',
+      assigneeId: 'prod-3',
+      taskType: 'social_posts',
+    });
+    assert.equal(unknown.status, 400);
+  });
+
   test('invalid input is rejected with a readable message', async () => {
     const badEnum = await call<ErrorResponse>('POST', '/api/tasks', 'senior-1', {
       title: 'x',

@@ -4,18 +4,28 @@
  */
 import { dueState, type CRMState, type Task, type TaskStatus } from '@dabaran/shared';
 
-/** Board columns (Figma S04). "Overdue" is derived from the due date, not a stored status. */
-export type BoardColumn = 'todo' | 'in_progress' | 'overdue' | 'completed';
+/**
+ * Board columns (Figma S04, plus the review steps). "Overdue" is derived from the due date, not a
+ * stored status. "Approved" holds QA approved and Sent to client work.
+ */
+export type BoardColumn = 'todo' | 'in_progress' | 'overdue' | 'review' | 'approved' | 'completed';
 export const BOARD_COLUMNS: { id: BoardColumn; label: string }[] = [
   { id: 'todo', label: 'To do' },
   { id: 'in_progress', label: 'In progress' },
   { id: 'overdue', label: 'Overdue' },
+  { id: 'review', label: 'In review' },
+  { id: 'approved', label: 'Approved' },
   { id: 'completed', label: 'Completed' },
 ];
 
-/** Which column a task sits in. Blocked work stays under In progress (and shows "Blocked"). */
+/**
+ * Which column a task sits in. Blocked work and work sent back for changes stay under In
+ * progress (and say so); work handed over for review is never Overdue.
+ */
 export function boardColumn(task: Task, now = new Date()): BoardColumn {
   if (task.status === 'completed') return 'completed';
+  if (task.status === 'in_review') return 'review';
+  if (task.status === 'qa_approved' || task.status === 'sent_to_client') return 'approved';
   if (dueState(task.dueDate, task.status, now) === 'overdue') return 'overdue';
   return task.status === 'todo' ? 'todo' : 'in_progress';
 }
@@ -24,6 +34,8 @@ export function boardColumn(task: Task, now = new Date()): BoardColumn {
 export const COLUMN_STATUS: Partial<Record<BoardColumn, TaskStatus>> = {
   todo: 'todo',
   in_progress: 'in_progress',
+  review: 'in_review',
+  approved: 'qa_approved',
   completed: 'completed',
 };
 

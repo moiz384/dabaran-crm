@@ -1,5 +1,11 @@
 /** Option lists for <select> menus, kept in one place so labels stay consistent. */
-import type { Priority, ProjectStatus, TaskStatus } from '@dabaran/shared';
+import {
+  TASK_STATUSES,
+  TASK_STATUS_WORDS,
+  type Priority,
+  type ProjectStatus,
+  type TaskStatus,
+} from '@dabaran/shared';
 
 export const PROJECT_STATUS_OPTIONS: { value: ProjectStatus; label: string }[] = [
   { value: 'planning', label: 'Planning' },
@@ -8,12 +14,10 @@ export const PROJECT_STATUS_OPTIONS: { value: ProjectStatus; label: string }[] =
   { value: 'completed', label: 'Completed' },
 ];
 
-export const TASK_STATUS_OPTIONS: { value: TaskStatus; label: string }[] = [
-  { value: 'todo', label: 'To do' },
-  { value: 'in_progress', label: 'In progress' },
-  { value: 'blocked', label: 'Blocked' },
-  { value: 'completed', label: 'Completed' },
-];
+/** In the order work moves: To do → … → In review → QA approved → Sent to client → Completed. */
+export const TASK_STATUS_OPTIONS: { value: TaskStatus; label: string }[] = TASK_STATUSES.map(
+  value => ({ value, label: TASK_STATUS_WORDS[value] }),
+);
 
 export const PRIORITY_OPTIONS: { value: Priority; label: string }[] = [
   { value: 'low', label: 'Low' },

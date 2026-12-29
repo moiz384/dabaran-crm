@@ -6,6 +6,7 @@
 import { formatDate } from './format';
 import {
   ROLE_LABEL,
+  TASK_STATUS_WORDS,
   dueState,
   formatStatus,
   type CRMState,
@@ -57,11 +58,12 @@ export function projectStatusLabel(project: Project): string {
   return 'In progress';
 }
 
-/** Status shown on task pills. */
+/** Status shown on task pills (Overdue only while the work is still with the assignee). */
 export function taskStatusLabel(task: Task): string {
-  if (task.status === 'blocked') return 'Blocked';
+  if (task.status === 'blocked' || task.status === 'changes_requested')
+    return TASK_STATUS_WORDS[task.status];
   if (dueState(task.dueDate, task.status) === 'overdue') return 'Overdue';
-  return formatStatus(task.status);
+  return TASK_STATUS_WORDS[task.status] ?? formatStatus(task.status);
 }
 
 /** A project "needs attention" when it is overdue or on hold. */

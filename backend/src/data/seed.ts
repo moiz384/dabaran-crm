@@ -19,7 +19,8 @@ const members: Member[] = [
     id: 'senior-2',
     name: 'Haris Ahmed',
     role: 'senior_pm',
-    department: 'Management',
+    // The SEO department's Senior PM (Sr. SEO): approved SEO work comes to him.
+    department: 'SEO',
     email: 'haris@dabaran.example',
   },
   {
@@ -63,6 +64,13 @@ const members: Member[] = [
     role: 'production',
     department: 'Email Marketing',
     email: 'taylor@dabaran.example',
+  },
+  {
+    id: 'prod-3',
+    name: 'Bilal Rana',
+    role: 'production',
+    department: 'SEO',
+    email: 'bilal@dabaran.example',
   },
 ];
 const clients = [
@@ -244,7 +252,7 @@ const task = (
   startedAt,
   dueDate,
 });
-const tasks = [
+const tasks: Task[] = [
   task(
     'task-1',
     'QA conversion events',
@@ -294,6 +302,54 @@ const tasks = [
     '2026-11-18',
     'Director · Hasan',
   ),
+  // SEO work for Samira (SEO Manager) and Bilal (SEO Executive), at different review steps.
+  {
+    ...task(
+      'task-7',
+      'Keyword research: service pages',
+      'project-3',
+      'prod-3',
+      'in_review',
+      '2026-11-14',
+      'Samira Patel',
+      '2026-11-04T09:00:00Z',
+    ),
+    createdBy: 'pm-3',
+    description:
+      'Find primary and secondary keywords for the five service pages. Share the sheet when done.',
+    taskType: 'keyword_research',
+  },
+  {
+    ...task(
+      'task-8',
+      'Guest posts: travel blogs',
+      'project-3',
+      'prod-3',
+      'in_progress',
+      '2026-11-20',
+      'Samira Patel',
+      '2026-11-05T09:00:00Z',
+    ),
+    createdBy: 'pm-3',
+    description: 'Three guest posts on travel blogs with DR 40+. Add each live link here.',
+    taskType: 'link_building',
+    taskSubtype: 'guest_post',
+  },
+  {
+    ...task(
+      'task-9',
+      'Meta tags for service pages',
+      'project-3',
+      'prod-3',
+      'qa_approved',
+      '2026-11-10',
+      'Samira Patel',
+      '2026-11-02T09:00:00Z',
+    ),
+    createdBy: 'pm-3',
+    description: 'Titles and meta descriptions for the five service pages.',
+    taskType: 'meta_tags',
+  },
 ];
 export function seedCRM(): CRMState {
   return {
