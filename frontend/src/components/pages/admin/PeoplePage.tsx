@@ -498,7 +498,7 @@ function MailImportSetting({
         <small>
           {on
             ? 'Their own mailbox is imported when they sign in, so they can read and reply from the CRM Inbox.'
-            : "Kept out: nothing from their mailbox is read or imported. They still see project emails, shared mailboxes they're given and conversations assigned to them, and still get notification emails."}
+            : "Kept out: nothing from their mailbox is read or imported. They still see conversations they're on in colleagues' mailboxes, project emails, shared mailboxes they're given and conversations assigned to them, and still get notification emails."}
         </small>
       </div>
       <button

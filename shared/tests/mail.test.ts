@@ -138,3 +138,22 @@ test('extra Cc/Bcc: no duplicates, nobody twice', () => {
     'Bcc counts for the internal-only rule too',
   );
 });
+
+test("emails you're on: sender, To, Cc or Bcc of any message", () => {
+  const msg = (from: string, to: string[], cc: string[] = [], bcc: string[] = []) => ({
+    from: a(from),
+    to: to.map(e => a(e)),
+    cc: cc.map(e => a(e)),
+    bcc: bcc.map(e => a(e)),
+  });
+  const thread = [
+    msg('client@x.com', ['ali@dabaran.com']),
+    msg('ali@dabaran.com', ['client@x.com'], [], ['Asad@Dabaran.com']),
+  ];
+  assert.equal(d.isOnMessages(thread, ['asad@dabaran.com']), true);
+  assert.equal(d.isOnMessages(thread, [' ALI@dabaran.com ']), true);
+  assert.equal(d.isOnMessages(thread, ['anas@dabaran.com']), false);
+  const unlinked = { projectId: null, clientId: null, mailboxIds: ['mb-ali'], assignedTo: null };
+  assert.equal(d.canReadThread(unlinked, new Set(), 'u1'), false);
+  assert.equal(d.canReadThread({ ...unlinked, involved: true }, new Set(), 'u1'), true);
+});

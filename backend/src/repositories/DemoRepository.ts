@@ -20,6 +20,7 @@ import {
   AUDIT_ACTION_LABEL,
   canManageStaff,
   canReadThread,
+  isOnMessages,
   emailDomain,
   htmlToText,
   suggestAccountLinks,
@@ -582,7 +583,7 @@ export class DemoRepository implements CRMRepository {
     for (const m of this.store.mail.messages) {
       const a = m.attachments.find(x => x.id === attachmentId);
       const thread = this.store.mail.threads.find(t => t.id === m.threadId);
-      if (a && thread && canReadThread(thread, readable, this.actorId)) {
+      if (a && thread && canReadThread(this.withInvolved(thread), readable, this.actorId)) {
         return {
           filename: a.filename,
           mimeType: a.mimeType,
@@ -599,14 +600,16 @@ export class DemoRepository implements CRMRepository {
   private mailAccess() {
     const actor = this.store.state.members.find(m => m.id === this.actorId);
     if (!actor) throw new HttpError(401, 'Unknown demo user');
-    const mailboxes: Mailbox[] = this.store.mail.mailboxes.map(
-      ({ ownerId, readers, senders, ...m }) => ({
-        ...m,
-        // Own mailboxes and shared ones you were given; Admins don't read other people's mail.
-        canRead: ownerId === actor.id || readers.includes(actor.id),
-        canSend: ownerId === actor.id || senders.includes(actor.id),
-      }),
+    // A personal mailbox kept out of the CRM (People & Roles) isn't there at all, as in live.
+    const kept = this.store.mail.mailboxes.filter(
+      m => m.kind !== 'personal' || !this.store.mailExclusions.has(m.address.toLowerCase()),
     );
+    const mailboxes: Mailbox[] = kept.map(({ ownerId, readers, senders, ...m }) => ({
+      ...m,
+      // Own mailboxes and shared ones you were given; Admins don't read other people's mail.
+      canRead: ownerId === actor.id || readers.includes(actor.id),
+      canSend: ownerId === actor.id || senders.includes(actor.id),
+    }));
     const readable = new Set(mailboxes.filter(m => m.canRead).map(m => m.id));
     return { actor, mailboxes, readable };
   }
@@ -615,10 +618,24 @@ export class DemoRepository implements CRMRepository {
   private readableThread(threadId: string): DemoThread {
     const { readable } = this.mailAccess();
     const thread = this.store.mail.threads.find(t => t.id === threadId);
-    if (!thread || !canReadThread(thread, readable, this.actorId)) {
+    if (!thread || !canReadThread(this.withInvolved(thread), readable, this.actorId)) {
       throw new HttpError(404, 'Conversation not found');
     }
     return thread;
+  }
+
+  /** Your address and your linked accounts' (same as my_addresses in 0020). */
+  private myAddresses(): string[] {
+    const email = this.store.state.members.find(m => m.id === this.actorId)?.email?.toLowerCase();
+    if (!email) return [];
+    const linked = [...this.store.accountLinks]
+      .filter(([, main]) => main === email)
+      .map(([linkedEmail]) => linkedEmail);
+    return [email, ...linked];
+  }
+
+  private withInvolved(thread: DemoThread) {
+    return { ...thread, involved: isOnMessages(this.messagesOf(thread.id), this.myAddresses()) };
   }
 
   private sendingMailbox(mailboxId: string): Mailbox {
@@ -689,6 +706,7 @@ export class DemoRepository implements CRMRepository {
     for (const m of messages) {
       for (const a of [m.from, ...m.to, ...m.cc]) participants.set(a.email.toLowerCase(), a);
     }
+    const involved = isOnMessages(messages, this.myAddresses());
     return {
       id: thread.id,
       subject: messages[0]?.subject ?? '(no subject)',
@@ -703,6 +721,7 @@ export class DemoRepository implements CRMRepository {
       clientId: thread.clientId,
       linkSource: thread.linkSource,
       mailboxIds: [...thread.mailboxIds],
+      involved,
       // Folders come from your own copies only.
       labels: thread.mailboxIds.some(id => mine.has(id)) ? [...thread.labels] : [],
       mine: thread.mailboxIds.some(id => mine.has(id)),

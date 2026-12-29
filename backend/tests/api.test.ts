@@ -657,6 +657,30 @@ describe('demo mode API', () => {
       await call('POST', '/api/demo/reset');
     });
 
+    test("emails you're on: the whole conversation, even from a colleague's mailbox", async () => {
+      await call('POST', '/api/demo/reset');
+      // Nadia writes to a client from her own mailbox, copying Erika; not linked to a project.
+      const sent = await call<ThreadResponse>('POST', '/api/inbox/compose', 'senior-1', {
+        mailboxId: 'mb-nadia',
+        to: ['client@cedar.example'],
+        cc: ['erika@dabaran.example'],
+        subject: 'Private quote',
+        html: '<p>Numbers attached</p>',
+      });
+      assert.equal(sent.status, 201);
+      const id = sent.body.thread.id;
+      const erika = await call<InboxResponse>('GET', '/api/inbox', 'prod-1');
+      const row = erika.body.threads.find(t => t.id === id);
+      assert.equal(row?.involved, true);
+      assert.equal(row?.mine, false);
+      assert.equal((await call('GET', `/api/inbox/threads/${id}`, 'prod-1')).status, 200);
+      // Taylor isn't on it, so it stays private.
+      const taylor = await call<InboxResponse>('GET', '/api/inbox', 'prod-2');
+      assert.ok(!taylor.body.threads.some(t => t.id === id));
+      assert.equal((await call('GET', `/api/inbox/threads/${id}`, 'prod-2')).status, 404);
+      await call('POST', '/api/demo/reset');
+    });
+
     test('received HTML keeps its layout but loses anything that can run', () => {
       const clean = sanitizeReceivedHtml(
         `<style>p{color:red}</style><table style="width:100%"><tr><td bgcolor="#eee">Hi</td></tr></table>

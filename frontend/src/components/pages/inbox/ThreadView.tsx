@@ -116,9 +116,9 @@ export function ThreadView({
         <TriageBar state={state} actor={actor} thread={thread} {...triage} />
         {!linked && (
           <p className={styles.noteBox}>
-            Until it&apos;s linked to a project, only the people whose mailbox it&apos;s in (and
-            whoever it&apos;s assigned to) can see this conversation. Linking it shows it on the
-            project page for everyone.
+            Until it&apos;s linked to a project, only the people whose mailbox it&apos;s in, the
+            people on its emails (sender, To, Cc, Bcc) and whoever it&apos;s assigned to can see
+            this conversation. Linking it shows it on the project page for everyone.
           </p>
         )}
       </div>

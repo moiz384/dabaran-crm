@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AtSign,
   FolderKanban,
+  FolderOpen,
   FolderX,
   Inbox,
   Mail,
@@ -14,6 +15,7 @@ import {
   Star,
   Trash2,
   UserCheck,
+  Users,
 } from 'lucide-react';
 import {
   emailDomain,
@@ -45,10 +47,18 @@ type InboxActions = CRMController['inbox'];
 
 /**
  * The selected folder: a mail folder (inbox, sent, spam…), conversations assigned to you,
- * conversations not linked to a project yet, one project ("project:<id>") or one tag
- * ("tag:<id>").
+ * conversations you're on in anyone's mailbox ("involved"), every project's conversations
+ * ("projects"), conversations not linked to a project yet, one project ("project:<id>") or
+ * one tag ("tag:<id>").
  */
-type Folder = MailFolder | 'assigned' | 'unlinked' | `project:${string}` | `tag:${string}`;
+type Folder =
+  | MailFolder
+  | 'assigned'
+  | 'involved'
+  | 'projects'
+  | 'unlinked'
+  | `project:${string}`
+  | `tag:${string}`;
 const projectFolder = (id: string): Folder => `project:${id}`;
 const tagFolder = (id: string): Folder => `tag:${id}`;
 const folderProjectId = (f: Folder) => (f.startsWith('project:') ? f.slice(8) : null);
@@ -70,6 +80,17 @@ const INBOX_REFRESH_MS = 60_000;
 const SIDE_BY_SIDE = '(min-width: 1201px)';
 
 const isLinked = (t: ThreadSummary) => Boolean(t.projectId || t.clientId);
+
+const SPECIAL_FOLDER_TITLE: Partial<Record<Folder, string>> = {
+  assigned: 'Assigned to me',
+  involved: "Emails I'm on",
+  projects: 'All project emails',
+  unlinked: 'No project',
+};
+
+/** Your own Gmail (or an account linked to yours) is in the CRM. */
+const hasOwnMailbox = (mailboxes: Mailbox[]) =>
+  mailboxes.some(m => m.canRead && m.kind === 'personal');
 
 /** The account picked in the Inbox ("all", or a mailbox id), remembered on this browser. */
 const ACCOUNT_KEY = 'dabaran-crm-inbox-account';
@@ -166,8 +187,14 @@ export function InboxPage({
       if (openThreadId) {
         void openThread(openThreadId);
       } else {
+        // Without Gmail of your own in the CRM (e.g. a director's, kept out), start with the
+        // conversations you're on instead of an Inbox that's always empty.
+        const own = hasOwnMailbox(result?.mailboxes ?? []);
+        if (result && !own) setFolder('involved');
         // On wide screens, open the newest conversation straight away (Figma W24).
-        const first = result?.threads.find(t => inFolder(t, 'inbox'));
+        const first = result?.threads.find(t =>
+          own ? inFolder(t, 'inbox') : t.involved && !isBinned(t),
+        );
         if (first && window.matchMedia(SIDE_BY_SIDE).matches) void openThread(first.id);
       }
       if (DEMO_MODE || !result) return;
@@ -262,13 +289,28 @@ export function InboxPage({
       const tag = folderTagId(folder);
       if (tag) return t.tagIds.includes(tag) && !isBinned(t);
       if (folder === 'assigned') return t.assignedTo === actor.id && !isBinned(t);
+      if (folder === 'involved') return t.involved && !isBinned(t);
+      if (folder === 'projects') return isLinked(t) && !isBinned(t);
       if (folder === 'unlinked') return !isLinked(t) && inFolder(t, 'all');
       return inFolder(t, folder as MailFolder);
     },
     [folder, actor.id],
   );
 
-  const ours = useMemo(() => new Set(mailboxes.map(m => m.address.toLowerCase())), [mailboxes]);
+  // Your addresses, so a row you sent reads "To …" (yours too when your Gmail isn't imported).
+  const ours = useMemo(
+    () =>
+      new Set(
+        [...mailboxes.map(m => m.address), actor.email ?? '']
+          .map(a => a.toLowerCase())
+          .filter(Boolean),
+      ),
+    [mailboxes, actor.email],
+  );
+  /** No Gmail of your own in the CRM (kept out by an Admin, or not connected yet). */
+  const noOwnMail = Boolean(data) && !hasOwnMailbox(mailboxes);
+  /** No mailbox at all: the mail folders (Inbox, Sent…) would always be empty. */
+  const noMailFolders = Boolean(data) && !mailboxes.some(m => m.canRead);
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return threads
@@ -293,11 +335,9 @@ export function InboxPage({
     ? (folders.find(f => projectFolder(f.id) === folder)?.name ?? 'Project')
     : folderTagId(folder)
       ? (tags.find(t => tagFolder(t.id) === folder)?.name ?? 'Tag')
-      : folder === 'assigned'
-        ? 'Assigned to me'
-        : folder === 'unlinked'
-          ? 'No project'
-          : (MAIL_FOLDERS.find(f => f.id === folder)?.label ?? 'Conversations');
+      : (SPECIAL_FOLDER_TITLE[folder] ??
+        MAIL_FOLDERS.find(f => f.id === folder)?.label ??
+        'Conversations');
   const canCompose = Boolean(
     data?.sendingEnabled && mailboxes.some(m => m.canSend && m.status === 'connected'),
   );
@@ -379,21 +419,36 @@ export function InboxPage({
               </>
             )}
             <h2 className={styles.folderSection}>Mail</h2>
-            {MAIL_FOLDERS.flatMap(f => {
-              const Icon = FOLDER_ICON[f.id];
-              const button = folderButton(f.id, f.label, mailCount(f.id), <Icon size={16} />);
-              return f.id === 'inbox'
-                ? [
-                    button,
-                    folderButton(
-                      'assigned',
-                      'Assigned to me',
-                      countWhere(t => t.assignedTo === actor.id),
-                      <UserCheck size={16} />,
-                    ),
-                  ]
-                : [button];
-            })}
+            {noOwnMail &&
+              folderButton(
+                'involved',
+                "Emails I'm on",
+                countWhere(t => t.involved),
+                <Users size={16} />,
+              )}
+            {noMailFolders &&
+              folderButton(
+                'assigned',
+                'Assigned to me',
+                countWhere(t => t.assignedTo === actor.id),
+                <UserCheck size={16} />,
+              )}
+            {!noMailFolders &&
+              MAIL_FOLDERS.flatMap(f => {
+                const Icon = FOLDER_ICON[f.id];
+                const button = folderButton(f.id, f.label, mailCount(f.id), <Icon size={16} />);
+                return f.id === 'inbox'
+                  ? [
+                      button,
+                      folderButton(
+                        'assigned',
+                        'Assigned to me',
+                        countWhere(t => t.assignedTo === actor.id),
+                        <UserCheck size={16} />,
+                      ),
+                    ]
+                  : [button];
+              })}
             {tags.length > 0 && <h2 className={styles.folderSection}>Tags</h2>}
             {tags.map(t =>
               folderButton(
@@ -414,11 +469,18 @@ export function InboxPage({
               />
             </div>
             {folderButton(
-              'unlinked',
-              'No project',
-              threads.filter(t => !isLinked(t) && inFolder(t, 'all')).length,
-              <FolderX size={16} />,
+              'projects',
+              'All project emails',
+              countWhere(isLinked),
+              <FolderOpen size={16} />,
             )}
+            {!noMailFolders &&
+              folderButton(
+                'unlinked',
+                'No project',
+                threads.filter(t => !isLinked(t) && inFolder(t, 'all')).length,
+                <FolderX size={16} />,
+              )}
             {folders.map(f => folderButton(projectFolder(f.id), f.name, f.count))}
           </nav>
           <p className={styles.folderFoot} title={connected.map(m => m.address).join('\n')}>
@@ -445,6 +507,13 @@ export function InboxPage({
               </button>
             )}
           </div>
+          {noOwnMail && (folder === 'involved' || folder === 'assigned') && (
+            <p className={styles.noteBox}>
+              Your own Gmail isn&apos;t brought into the CRM. Here you see every conversation
+              you&apos;re on (sent, To, Cc or Bcc) in colleagues&apos; mailboxes, all project
+              emails, and anything assigned to you.
+            </p>
+          )}
           {imported !== null && (
             <p className={styles.noteBox}>
               Importing your mail from Gmail (the last year)… {imported.toLocaleString('en-US')}{' '}
@@ -478,20 +547,22 @@ export function InboxPage({
               <div className={styles.mailEmpty}>
                 <Mail size={27} />
                 <strong>
-                  {!threads.length
+                  {!threads.length && !noOwnMail
                     ? connected.length
                       ? 'No conversations yet'
                       : 'No connected mailboxes'
                     : 'Nothing here'}
                 </strong>
                 <p>
-                  {!threads.length
-                    ? connected.length
-                      ? 'Email appears here as the connected mailboxes sync.'
-                      : 'Email appears here once an Admin connects the Google Workspace mailboxes.'
+                  {folder === 'involved'
+                    ? "Conversations you send or are copied on appear here once they're in a colleague's mailbox in the CRM."
                     : folder === 'assigned'
                       ? 'Conversations a colleague gives you appear here.'
-                      : 'Try another folder or search.'}
+                      : !threads.length && !noOwnMail
+                        ? connected.length
+                          ? 'Email appears here as the connected mailboxes sync.'
+                          : 'Email appears here once an Admin connects the Google Workspace mailboxes.'
+                        : 'Try another folder or search.'}
                 </p>
               </div>
             )}

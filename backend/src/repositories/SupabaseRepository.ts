@@ -189,6 +189,7 @@ const toThread = (r: Row): ThreadSummary => ({
   mailboxIds: r.mailbox_ids ?? [],
   labels: r.my_labels ?? [],
   mine: false, // set by the repository from the member's mailboxes
+  involved: false, // set by the repository (my_email_threads / am_on_thread)
   assignedTo: r.assigned_to ?? null,
   assignedBy: r.assigned_by ?? null,
   assignedAt: r.assigned_at ?? null,
@@ -628,7 +629,7 @@ export class SupabaseRepository implements CRMRepository {
   async loadInbox(): Promise<InboxResponse> {
     try {
       const list = () => this.db.from('email_thread_list').select('*');
-      const [mailboxes, latest, assigned, tags] = await Promise.all([
+      const [mailboxes, latest, assigned, tags, onIt] = await Promise.all([
         this.db.rpc('my_mailboxes'),
         list().order('last_message_at', { ascending: false }).limit(INBOX_LIMIT),
         // Everything assigned to you, however old.
@@ -637,6 +638,8 @@ export class SupabaseRepository implements CRMRepository {
           .order('last_message_at', { ascending: false })
           .limit(INBOX_LIMIT),
         this.loadTags(),
+        // The newest conversations you're on (sender, To, Cc or Bcc), in anyone's mailbox.
+        this.db.rpc('my_email_threads', { p_limit: INBOX_LIMIT }),
       ]);
       const boxes = ((check(mailboxes) ?? []) as Row[]).map(toMailbox);
       const mine = new Set(boxes.filter(b => b.canRead).map(b => b.id));
@@ -646,10 +649,19 @@ export class SupabaseRepository implements CRMRepository {
       for (const r of [...(check(latest) ?? []), ...mineToDo] as Row[]) {
         rows.set(r.id, r);
       }
+      // (Before 0020_emails_youre_on.sql there's no such function: nothing is marked.)
+      const involved = new Set(
+        onIt.error ? [] : ((onIt.data ?? []) as unknown[]).map(v => String(v)),
+      );
+      const missing = [...involved].filter(id => !rows.has(id));
+      for (let i = 0; i < missing.length; i += 100) {
+        const more = check(await list().in('id', missing.slice(i, i + 100))) as Row[] | null;
+        for (const r of more ?? []) rows.set(r.id, r);
+      }
       return {
         mailboxes: boxes,
         threads: [...rows.values()]
-          .map(r => withMine(toThread(r), mine))
+          .map(r => ({ ...withMine(toThread(r), mine), involved: involved.has(r.id) }))
           .sort((x, y) => y.lastMessageAt.localeCompare(x.lastMessageAt)),
         sendingEnabled: false,
         tags,
@@ -677,9 +689,13 @@ export class SupabaseRepository implements CRMRepository {
     ]);
     const row = check(thread) as Row | null;
     if (!row) throw new HttpError(404, 'Conversation not found');
-    const mine = new Set((await this.myMailboxes()).filter(b => b.canRead).map(b => b.id));
+    const [boxes, onIt] = await Promise.all([
+      this.myMailboxes(),
+      this.db.rpc('am_on_thread', { p_thread: threadId }),
+    ]);
+    const mine = new Set(boxes.filter(b => b.canRead).map(b => b.id));
     return {
-      thread: withMine(toThread(row), mine),
+      thread: { ...withMine(toThread(row), mine), involved: onIt.data === true },
       messages: ((check(messages) ?? []) as Row[]).map(toMessage),
     };
   }

@@ -67,6 +67,11 @@ export interface ThreadSummary {
    * so this, not `labels`, says whether it's yours.
    */
   mine: boolean;
+  /**
+   * You sent, or were on To, Cc or Bcc of, one of its messages (your linked accounts count
+   * too). You can read it even when it's only in a colleague's mailbox.
+   */
+  involved: boolean;
   /** The staff member it's assigned to, who it was assigned by, and when. */
   assignedTo: string | null;
   assignedBy: string | null;
@@ -316,15 +321,29 @@ export function htmlToText(html: string): string {
     .trim();
 }
 
-/** Same rule as can_read_thread in 0012_email_triage.sql. */
+/** Same rule as can_read_thread in 0020_emails_youre_on.sql. */
 export function canReadThread(
-  thread: Pick<ThreadSummary, 'projectId' | 'clientId' | 'mailboxIds' | 'assignedTo'>,
+  thread: Pick<ThreadSummary, 'projectId' | 'clientId' | 'mailboxIds' | 'assignedTo'> & {
+    involved?: boolean;
+  },
   readableMailboxIds: ReadonlySet<string>,
   viewerId: string,
 ): boolean {
   if (thread.projectId || thread.clientId) return true;
   if (thread.assignedTo && thread.assignedTo === viewerId) return true;
+  if (thread.involved) return true;
   return thread.mailboxIds.some(id => readableMailboxIds.has(id));
+}
+
+/** Whether any of `addresses` sent, or is on To, Cc or Bcc of, any of these messages. */
+export function isOnMessages(
+  messages: Pick<EmailMessage, 'from' | 'to' | 'cc' | 'bcc'>[],
+  addresses: Iterable<string>,
+): boolean {
+  const mine = new Set([...addresses].map(a => a.trim().toLowerCase()).filter(Boolean));
+  return messages.some(m =>
+    [m.from, ...m.to, ...m.cc, ...m.bcc].some(a => mine.has(a.email.trim().toLowerCase())),
+  );
 }
 
 const sameAddress = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
