@@ -1,6 +1,7 @@
 import { Router, type Request } from 'express';
 import {
   emailDomain,
+  SHARED_DRIVE_NAME,
   WORKSPACE_DOMAINS,
   type DirectorySyncResponse,
   type GoogleCheck,
@@ -9,6 +10,7 @@ import {
 import type { AppConfig } from '../config';
 import { GOOGLE_SCOPES, type GoogleAuth } from '../google/auth';
 import { serviceDb, syncDirectory } from '../google/directorySync';
+import { driveAccount, findSharedDrive } from '../google/drive';
 import { repo } from '../http/auth';
 import { asBody, optionalBoolean } from '../http/body';
 import { HttpError } from '../http/errors';
@@ -130,6 +132,21 @@ export function googleRoutes(config: AppConfig, auth: GoogleAuth | null) {
         });
       } catch (e) {
         checks.push({ label: `Gmail · ${address}`, ok: false, detail: reason(e) });
+      }
+    }
+
+    // Task files: the "Dabaran CRM" shared drive, reached as the dabaran.com admin.
+    const account = driveAccount(config.googleDirectoryAdmins);
+    if (account && config.supabaseServiceRoleKey) {
+      try {
+        await findSharedDrive({ auth, vercelOidcToken: oidc, account, db: serviceDb(config) });
+        checks.push({
+          label: `Shared drive · ${SHARED_DRIVE_NAME}`,
+          ok: true,
+          detail: `Task files are saved here (as ${account}).`,
+        });
+      } catch (e) {
+        checks.push({ label: `Shared drive · ${SHARED_DRIVE_NAME}`, ok: false, detail: reason(e) });
       }
     }
     send();

@@ -14,6 +14,11 @@
  * | PATCH  | /api/clients/:clientId                 | ClientUpdate         | CreateClientResponse   |
  * | POST   | /api/tasks                             | TaskInput            | CreateTaskResponse     |
  * | POST   | /api/tasks/:taskId/activity            | TaskActivityRequest  | OkResponse             |
+ * | GET    | /api/tasks/:taskId/files               | –                    | TaskFilesResponse      |
+ * | POST   | /api/tasks/:taskId/files/links         | AddTaskLinkRequest   | TaskFileResponse       |
+ * | POST   | /api/tasks/:taskId/files/uploads       | StartUploadRequest   | StartUploadResponse    |
+ * | PUT    | /api/file-uploads/:uploadId?offset=N   | file bytes (**)      | UploadChunkResponse    |
+ * | DELETE | /api/task-files/:fileId                | –                    | OkResponse             |
  * | POST   | /api/clients                           | ClientInput          | CreateClientResponse   |
  * | POST   | /api/notifications/read-all            | –                    | OkResponse             |
  * | PATCH  | /api/members/:memberId     (Admin)     | MemberUpdate         | UpdateMemberResponse   |
@@ -56,6 +61,8 @@
  *
  * (*) Raw image body, not JSON: `Content-Type` is one of AVATAR_CONTENT_TYPES, at most
  *     AVATAR_MAX_BYTES. The frontend crops/shrinks photos to 256×256 before uploading.
+ * (**) Raw bytes of the file from `offset`, in pieces of UPLOAD_CHUNK_BYTES (the last may be
+ *     shorter). The server passes them on to Google Drive.
  *
  * Authentication:
  *   live mode → `Authorization: Bearer <Supabase access token>`
@@ -319,4 +326,52 @@ export interface AvatarResponse {
 
 export interface ErrorResponse {
   error: string;
+}
+
+// ─── Files on tasks (company shared drive) ──────────────────────────────────
+
+/** The company shared drive the CRM keeps task files in. */
+export const SHARED_DRIVE_NAME = 'Dabaran CRM';
+/** Upload pieces: under Vercel's 4.5 MB request limit, and a multiple of 256 KB (Google). */
+export const UPLOAD_CHUNK_BYTES = 3 * 1024 * 1024;
+/** Largest file the CRM accepts. */
+export const UPLOAD_MAX_BYTES = 500 * 1024 * 1024;
+
+/** A file in the shared drive, or a plain link, on a task. */
+export interface TaskFile {
+  id: string;
+  taskId: string;
+  kind: 'drive' | 'link';
+  name: string;
+  /** Opens the file in Google Drive (or the link). */
+  url: string;
+  driveFileId: string | null;
+  mimeType: string | null;
+  sizeBytes: number | null;
+  addedBy: string;
+  createdAt: string;
+}
+export interface TaskFilesResponse {
+  files: TaskFile[];
+}
+export interface TaskFileResponse {
+  file: TaskFile;
+}
+export interface AddTaskLinkRequest {
+  url: string;
+  /** Shown instead of the address; optional. */
+  name?: string;
+}
+export interface StartUploadRequest {
+  name: string;
+  sizeBytes: number;
+  mimeType: string;
+}
+export interface StartUploadResponse {
+  uploadId: string;
+}
+/** `received` bytes so far; `file` once the whole file is in Drive. */
+export interface UploadChunkResponse {
+  received: number;
+  file?: TaskFile;
 }

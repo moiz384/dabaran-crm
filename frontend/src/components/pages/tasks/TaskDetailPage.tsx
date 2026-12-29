@@ -30,6 +30,7 @@ import {
 } from '@/components/ui';
 import { EditTaskModal } from '@/components/forms/EditRecordModals';
 import { CommentText, MentionTextarea, useMentions } from './Mentions';
+import { TaskFiles } from './TaskFiles';
 import styles from '@/styles/CRM.module.css';
 
 /** One task: purpose, description, activity feed with comment/status form, and info panel (Figma W16). */
@@ -40,6 +41,7 @@ export function TaskDetailPage({
   onSaveUpdate,
   onEdit,
   onBack,
+  files,
 }: {
   state: CRMState;
   actor: Member;
@@ -47,6 +49,7 @@ export function TaskDetailPage({
   onSaveUpdate: CRMController['updateTaskAction'];
   onEdit: (changes: TaskUpdate) => Promise<unknown>;
   onBack: () => void;
+  files: CRMController['taskFiles'];
 }) {
   // Everyone can change status and details; every change is in the task's history.
   const [editing, setEditing] = useState(false);
@@ -140,6 +143,8 @@ export function TaskDetailPage({
             <p className={styles.preWrap}>{task.description || 'No description provided.'}</p>
           </div>
 
+          <TaskFiles state={state} actor={actor} taskId={task.id} files={files} />
+
           <div className={styles.sectionDivider} />
 
           <CardHeader>
@@ -208,7 +213,8 @@ export function TaskDetailPage({
               )}
               {working && task.assigneeId === actor.id && reviewRequired(project?.category) && (
                 <span className={styles.muted}>
-                  When it&apos;s done, add the links or notes below and submit it for review.
+                  When it&apos;s done, upload the files or add the links above, then submit it for
+                  review.
                 </span>
               )}
               {stepError && <span className={styles.formError}>{stepError}</span>}

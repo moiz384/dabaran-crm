@@ -140,6 +140,7 @@ export default function CRMApp() {
             onSaveUpdate={store.updateTaskAction}
             onEdit={changes => store.editTaskAction(task.id, changes)}
             onBack={nav.closeTask}
+            files={store.taskFiles}
           />
         ) : (
           <TasksPage

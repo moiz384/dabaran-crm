@@ -32,6 +32,11 @@ import {
   type ProjectUpdate,
   type ReplyInput,
   type TaskActivityRequest,
+  type StartUploadRequest,
+  type StartUploadResponse,
+  type TaskFileResponse,
+  type TaskFilesResponse,
+  type UploadChunkResponse,
   type TagColor,
   type TaskInput,
   type TaskUpdate,
@@ -112,6 +117,30 @@ export function createApiClient(getDemoPersona: () => string) {
       request<OkResponse>('POST', `/tasks/${encodeURIComponent(taskId)}/activity`, activity),
 
     createClient: (input: ClientInput) => request<CreateClientResponse>('POST', '/clients', input),
+
+    /** Files and links on a task (files live in the company shared drive). */
+    listTaskFiles: (taskId: string) =>
+      request<TaskFilesResponse>('GET', `/tasks/${encodeURIComponent(taskId)}/files`),
+    addTaskLink: (taskId: string, url: string, name: string) =>
+      request<TaskFileResponse>('POST', `/tasks/${encodeURIComponent(taskId)}/files/links`, {
+        url,
+        name,
+      }),
+    startUpload: (taskId: string, file: StartUploadRequest) =>
+      request<StartUploadResponse>(
+        'POST',
+        `/tasks/${encodeURIComponent(taskId)}/files/uploads`,
+        file,
+      ),
+    /** One piece of the file, from `offset` (raw bytes). */
+    uploadPiece: (uploadId: string, offset: number, piece: Blob) =>
+      request<UploadChunkResponse>(
+        'PUT',
+        `/file-uploads/${encodeURIComponent(uploadId)}?offset=${offset}`,
+        piece,
+      ),
+    removeTaskFile: (fileId: string) =>
+      request<OkResponse>('DELETE', `/task-files/${encodeURIComponent(fileId)}`),
 
     /** Send only what changes. */
     updateProject: (projectId: string, changes: ProjectUpdate) =>

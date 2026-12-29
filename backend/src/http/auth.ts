@@ -20,6 +20,13 @@ export function repo(res: Response): CRMRepository {
   return repository;
 }
 
+/** The signed-in member's id, set by `authenticate`. */
+export function userId(res: Response): string {
+  const id = res.locals.userId as string | undefined;
+  if (!id) throw new HttpError(500, 'Request was not authenticated');
+  return id;
+}
+
 export function authenticate(config: AppConfig, demoStore: DemoStore | null): RequestHandler {
   if (config.demoMode && demoStore) {
     return (req, res, next) => {
@@ -28,6 +35,7 @@ export function authenticate(config: AppConfig, demoStore: DemoStore | null): Re
         throw new HttpError(401, `Unknown demo user "${memberId}"`);
       }
       res.locals.repo = new DemoRepository(demoStore, memberId);
+      res.locals.userId = memberId;
       res.locals.userEmail = demoStore.state.members.find(m => m.id === memberId)?.email;
       next();
     };
@@ -56,6 +64,7 @@ export function authenticate(config: AppConfig, demoStore: DemoStore | null): Re
     }
 
     res.locals.repo = new SupabaseRepository(db, data.user.id);
+    res.locals.userId = data.user.id;
     res.locals.userEmail = data.user.email;
     next();
   };

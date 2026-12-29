@@ -25,6 +25,12 @@ import {
   type UpdateMemberResponse,
   type WorkspaceResponse,
   type CreateTagResponse,
+  type StartUploadResponse,
+  type TaskFileResponse,
+  type TaskFilesResponse,
+  type UploadChunkResponse,
+  UPLOAD_CHUNK_BYTES,
+  UPLOAD_MAX_BYTES,
 } from '@dabaran/shared';
 import { createApp } from '../src/createApp';
 import { sanitizeComposedHtml, sanitizeReceivedHtml } from '../src/mail/sanitize';
@@ -252,6 +258,82 @@ describe('demo mode API', () => {
       taskType: 'social_posts',
     });
     assert.equal(unknown.status, 400);
+  });
+
+  test('task files: links, uploads in pieces, and who can remove them', async () => {
+    const files = async () =>
+      (await call<TaskFilesResponse>('GET', '/api/tasks/task-7/files', 'prod-3')).body.files;
+    const piece = (uploadId: string, offset: number, bytes: number, user = 'prod-3') =>
+      fetch(`${base}/api/file-uploads/${uploadId}?offset=${offset}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/octet-stream', [DEMO_USER_HEADER]: user },
+        body: new Uint8Array(bytes),
+      }).then(async r => ({ status: r.status, body: (await r.json()) as UploadChunkResponse }));
+
+    // A link: https is added when missing; a name comes from the address.
+    const link = await call<TaskFileResponse>('POST', '/api/tasks/task-7/files/links', 'prod-3', {
+      url: 'docs.google.com/spreadsheets/d/abc',
+    });
+    assert.equal(link.status, 201);
+    assert.equal(link.body.file.url, 'https://docs.google.com/spreadsheets/d/abc');
+    assert.equal(link.body.file.name, 'docs.google.com/spreadsheets/d/abc');
+    const notHttps = await call<ErrorResponse>('POST', '/api/tasks/task-7/files/links', 'prod-3', {
+      url: 'http://example.com',
+    });
+    assert.equal(notHttps.status, 400);
+
+    // A file just over one piece: two pieces, in order, full-size first.
+    const size = UPLOAD_CHUNK_BYTES + 10;
+    const started = await call<StartUploadResponse>(
+      'POST',
+      '/api/tasks/task-7/files/uploads',
+      'prod-3',
+      {
+        name: 'C:\\fakepath\\keywords.xlsx',
+        sizeBytes: size,
+        mimeType: 'application/vnd.ms-excel',
+      },
+    );
+    assert.equal(started.status, 201);
+    const id = started.body.uploadId;
+    assert.equal((await piece(id, 0, 1000)).status, 400); // a middle piece must be full size
+    assert.equal((await piece(id, 0, UPLOAD_CHUNK_BYTES, 'pm-3')).status, 404); // someone else's
+    const first = await piece(id, 0, UPLOAD_CHUNK_BYTES);
+    assert.deepEqual(first.body, { received: UPLOAD_CHUNK_BYTES });
+    assert.equal((await piece(id, 0, UPLOAD_CHUNK_BYTES)).status, 409); // out of order
+    const last = await piece(id, UPLOAD_CHUNK_BYTES, 10);
+    assert.equal(last.status, 200);
+    assert.equal(last.body.file?.name, 'keywords.xlsx');
+    assert.equal(last.body.file?.sizeBytes, size);
+
+    const tooBig = await call<ErrorResponse>('POST', '/api/tasks/task-7/files/uploads', 'prod-3', {
+      name: 'huge.zip',
+      sizeBytes: UPLOAD_MAX_BYTES + 1,
+    });
+    assert.equal(tooBig.status, 413);
+
+    assert.deepEqual(
+      (await files()).map(f => [f.kind, f.name]),
+      [
+        ['link', 'docs.google.com/spreadsheets/d/abc'],
+        ['drive', 'keywords.xlsx'],
+      ],
+    );
+    const { body: ws } = await call<WorkspaceResponse>('GET', '/api/workspace', 'pm-3');
+    assert.ok(
+      ws.state.activities.some(
+        a => a.taskId === 'task-7' && a.message === 'Added a file: keywords.xlsx',
+      ),
+    );
+
+    // Someone else can't remove it; the project's PM can.
+    const fileId = last.body.file!.id;
+    assert.equal((await call('DELETE', `/api/task-files/${fileId}`, 'prod-1')).status, 403);
+    assert.equal((await call('DELETE', `/api/task-files/${fileId}`, 'pm-3')).status, 200);
+    assert.deepEqual(
+      (await files()).map(f => f.kind),
+      ['link'],
+    );
   });
 
   test('invalid input is rejected with a readable message', async () => {

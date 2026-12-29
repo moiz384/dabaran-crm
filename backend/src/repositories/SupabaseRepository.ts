@@ -55,8 +55,9 @@ import {
   type TagColor,
   type ThreadResponse,
   type ThreadSummary,
+  type TaskFile,
 } from '@dabaran/shared';
-import type { CRMRepository } from './CRMRepository';
+import type { CRMRepository, NewTaskFile } from './CRMRepository';
 
 type Row = Record<string, any>;
 
@@ -131,6 +132,19 @@ const toTask = (r: Row): Task => ({
   dueDate: r.due_date,
   taskType: r.task_type ?? null,
   taskSubtype: r.task_subtype ?? null,
+});
+
+const toTaskFile = (r: Row): TaskFile => ({
+  id: r.id,
+  taskId: r.task_id,
+  kind: r.kind,
+  name: r.name,
+  url: r.url,
+  driveFileId: r.drive_file_id ?? null,
+  mimeType: r.mime_type ?? null,
+  sizeBytes: r.size_bytes == null ? null : Number(r.size_bytes),
+  addedBy: r.added_by,
+  createdAt: r.created_at,
 });
 
 const toActivity = (r: Row): Activity => ({
@@ -398,6 +412,66 @@ export class SupabaseRepository implements CRMRepository {
   }
 
   /** The row after an update; an empty result means the row policies refused it. */
+  async taskForFiles(taskId: string) {
+    const row = check(
+      await this.db
+        .from('tasks')
+        .select('*, projects(name, clients(brand_name, legal_name))')
+        .eq('id', taskId)
+        .maybeSingle(),
+    ) as Row | null;
+    if (!row) throw new HttpError(404, 'Task not found');
+    const project = row.projects as Row | null;
+    const client = project?.clients as Row | null;
+    return {
+      task: toTask(row),
+      projectName: project?.name || 'Project',
+      clientName: client?.brand_name || client?.legal_name || 'Client',
+    };
+  }
+
+  async listTaskFiles(taskId: string): Promise<TaskFile[]> {
+    const rows = check(
+      await this.db.from('task_files').select('*').eq('task_id', taskId).order('created_at'),
+    ) as Row[];
+    return rows.map(toTaskFile);
+  }
+
+  async addTaskFile(taskId: string, file: NewTaskFile): Promise<TaskFile> {
+    const row = check(
+      await this.db
+        .from('task_files')
+        .insert({
+          task_id: taskId,
+          kind: file.kind,
+          name: file.name,
+          url: file.url,
+          drive_file_id: file.driveFileId ?? null,
+          mime_type: file.mimeType ?? null,
+          size_bytes: file.sizeBytes ?? null,
+          added_by: this.actorId,
+        })
+        .select()
+        .single(),
+    );
+    return toTaskFile(row);
+  }
+
+  async removeTaskFile(fileId: string): Promise<TaskFile> {
+    const rows = check(
+      await this.db.from('task_files').delete().eq('id', fileId).select(),
+    ) as Row[];
+    if (!rows.length) {
+      const exists = check(
+        await this.db.from('task_files').select('id').eq('id', fileId).maybeSingle(),
+      );
+      throw exists
+        ? new HttpError(403, "Only whoever added it, the project's PM or a manager can remove it")
+        : new HttpError(404, 'File not found');
+    }
+    return toTaskFile(rows[0]);
+  }
+
   private updated(rows: Row[] | null, what: string): Row {
     if (!rows?.length) throw new HttpError(403, `You can't edit this ${what}`);
     return rows[0];

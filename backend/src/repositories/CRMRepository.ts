@@ -27,7 +27,18 @@ import type {
   ThreadAction,
   EmailTag,
   TagColor,
+  TaskFile,
 } from '@dabaran/shared';
+
+/** A file or link to put on a task (Drive files arrive once their upload finishes). */
+export interface NewTaskFile {
+  kind: TaskFile['kind'];
+  name: string;
+  url: string;
+  driveFileId?: string | null;
+  mimeType?: string | null;
+  sizeBytes?: number | null;
+}
 
 export interface AttachmentSource {
   filename: string;
@@ -58,6 +69,12 @@ export interface CRMRepository {
   createTask(input: TaskInput): Promise<Task>;
   /** Add a comment and/or change status. */
   addTaskActivity(taskId: string, message: string, status?: TaskStatus): Promise<void>;
+  /** The task with its project and client names (for Drive folder names); 404 if unknown. */
+  taskForFiles(taskId: string): Promise<{ task: Task; projectName: string; clientName: string }>;
+  listTaskFiles(taskId: string): Promise<TaskFile[]>;
+  addTaskFile(taskId: string, file: NewTaskFile): Promise<TaskFile>;
+  /** Removes it from the task and returns it (so a Drive file can be moved to Drive's bin). */
+  removeTaskFile(fileId: string): Promise<TaskFile>;
 
   createClient(input: ClientInput): Promise<Client>;
 

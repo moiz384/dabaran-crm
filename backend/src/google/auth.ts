@@ -27,6 +27,8 @@ export const GOOGLE_SCOPES = {
   directoryUsers: 'https://www.googleapis.com/auth/admin.directory.user.readonly',
   directoryGroups: 'https://www.googleapis.com/auth/admin.directory.group.readonly',
   gmail: 'https://www.googleapis.com/auth/gmail.modify',
+  /** Task files in the "Dabaran CRM" shared drive (used as the dabaran.com admin only). */
+  drive: 'https://www.googleapis.com/auth/drive',
 } as const;
 
 /** Whether the server has the settings needed to reach Google. */

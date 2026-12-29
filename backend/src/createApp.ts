@@ -24,6 +24,7 @@ import { memberRoutes } from './routes/members';
 import { profileRoutes } from './routes/profile';
 import { projectRoutes } from './routes/projects';
 import { sessionRoutes } from './routes/session';
+import { taskFileRoutes } from './routes/taskFiles';
 import { taskRoutes } from './routes/tasks';
 import { workspaceRoutes } from './routes/workspace';
 
@@ -53,6 +54,7 @@ export function createApp(config: AppConfig) {
     workspaceRoutes,
     projectRoutes,
     taskRoutes,
+    taskFileRoutes(config, google),
     clientRoutes,
     memberRoutes,
     profileRoutes,

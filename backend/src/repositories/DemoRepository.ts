@@ -60,12 +60,13 @@ import {
   type TagColor,
   type ThreadResponse,
   type ThreadSummary,
+  type TaskFile,
 } from '@dabaran/shared';
 import { seedAudit, seedCRM } from '../data/seed';
 import { seedMail, type DemoMail, type DemoThread } from '../data/seedMail';
 import { sanitizeComposedHtml, sanitizeReceivedHtml } from '../mail/sanitize';
 import { HttpError } from '../http/errors';
-import type { CRMRepository } from './CRMRepository';
+import type { CRMRepository, NewTaskFile } from './CRMRepository';
 
 /** Default persona when a demo request does not say who it is. */
 export const DEFAULT_DEMO_USER = 'senior-1';
@@ -81,6 +82,8 @@ export interface DemoStore {
   mailExclusions: Set<string>;
   /** Linked account email → its main account's email. */
   accountLinks: Map<string, string>;
+  /** Files and links on tasks (no real Drive in demo mode). */
+  files: TaskFile[];
   reset(): void;
 }
 
@@ -115,12 +118,14 @@ export function createDemoStore(): DemoStore {
     mail: seedMail(),
     mailExclusions: new Set<string>(),
     accountLinks: new Map<string, string>(),
+    files: [],
     reset() {
       store.state = seedCRM();
       store.audit = seedAudit();
       store.mail = seedMail();
       store.mailExclusions = new Set<string>();
       store.accountLinks = new Map<string, string>();
+      store.files = [];
     },
   };
   return store;
@@ -167,6 +172,82 @@ export class DemoRepository implements CRMRepository {
     const result = createTask(this.store.state, this.actorId, input);
     this.store.state = result.state;
     return result.task;
+  }
+
+  async taskForFiles(taskId: string) {
+    const { state } = this.store;
+    const task = state.tasks.find(t => t.id === taskId);
+    if (!task) throw new HttpError(404, 'Task not found');
+    const project = state.projects.find(p => p.id === task.projectId);
+    const client = state.clients.find(c => c.id === project?.clientId);
+    return {
+      task,
+      projectName: project?.name || 'Project',
+      clientName: client?.brandName || client?.legalName || 'Client',
+    };
+  }
+
+  async listTaskFiles(taskId: string) {
+    await this.taskForFiles(taskId);
+    return this.store.files.filter(f => f.taskId === taskId);
+  }
+
+  /** Same rules and history lines as 0025_task_files.sql. */
+  async addTaskFile(taskId: string, file: NewTaskFile) {
+    await this.taskForFiles(taskId);
+    if (!file.name.trim()) throw new HttpError(400, 'Give the file a name');
+    if (!/^https:\/\//i.test(file.url)) throw new HttpError(400, 'Links must start with https://');
+    const added: TaskFile = {
+      id: `file-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      taskId,
+      kind: file.kind,
+      name: file.name,
+      url: file.url,
+      driveFileId: file.driveFileId ?? null,
+      mimeType: file.mimeType ?? null,
+      sizeBytes: file.sizeBytes ?? null,
+      addedBy: this.actorId,
+      createdAt: new Date().toISOString(),
+    };
+    this.store.files.push(added);
+    this.logFile(
+      taskId,
+      `${file.kind === 'link' ? 'Added a link: ' : 'Added a file: '}${file.name}`,
+    );
+    return added;
+  }
+
+  async removeTaskFile(fileId: string) {
+    const { state } = this.store;
+    const file = this.store.files.find(f => f.id === fileId);
+    if (!file) throw new HttpError(404, 'File not found');
+    const actor = state.members.find(m => m.id === this.actorId);
+    const task = state.tasks.find(t => t.id === file.taskId);
+    const pmId = state.projects.find(p => p.id === task?.projectId)?.pmId;
+    const allowed =
+      file.addedBy === this.actorId ||
+      actor?.role === 'admin' ||
+      actor?.role === 'senior_pm' ||
+      pmId === this.actorId;
+    if (!allowed)
+      throw new HttpError(
+        403,
+        "Only whoever added it, the project's PM or a manager can remove it",
+      );
+    this.store.files = this.store.files.filter(f => f.id !== fileId);
+    this.logFile(file.taskId, `Removed ${file.name}`);
+    return file;
+  }
+
+  private logFile(taskId: string, message: string) {
+    this.store.state.activities.unshift({
+      id: `activity-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      taskId,
+      actorId: this.actorId,
+      type: 'edited',
+      message,
+      createdAt: new Date().toISOString(),
+    });
   }
 
   async addTaskActivity(taskId: string, message: string, status?: TaskStatus) {
